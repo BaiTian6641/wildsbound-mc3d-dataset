@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package Track F (Pilot Calibration Assets: Text->3D, v1 Neon Critique, A/B Visual Rework, v2 Seal QA)
+"""Package Track F (Pilot Calibration Assets v5 9.5+: Text->3D, v1 Neon Critique, A/B Visual Rework, v5 Seal QA)
 into `data/raw_dumps/track_f_pilot.jsonl` with SHA-256 normalized PNG images."""
 
 from __future__ import annotations
@@ -48,14 +48,14 @@ def main() -> None:
         v1_script = pdir / f"build_{aid}_v1.py"
         v_final_script = pdir / f"build_{aid}.py"
         v1_board = pdir / "renders" / f"{aid}_v1_board.png"
-        # Pick highest sealed review board (v4 De-AI > v3 > v2)
+        # Pick highest sealed review board (v5 9.5+ > v4 > v3 > v2)
         v_final_board = next(
-            (pdir / "renders" / f"{aid}_{ver}_board.png" for ver in ("v4", "v3", "v2") if (pdir / "renders" / f"{aid}_{ver}_board.png").is_file()),
+            (pdir / "renders" / f"{aid}_{ver}_board.png" for ver in ("v5", "v4", "v3", "v2") if (pdir / "renders" / f"{aid}_{ver}_board.png").is_file()),
             pdir / "renders" / f"{aid}_v2_board.png",
         )
         v1_crit = pdir / "v1_neon_critique.md"
         v_final_crit = next(
-            (pdir / f"{ver}_neon_critique.md" for ver in ("v4", "v3", "v2") if (pdir / f"{ver}_neon_critique.md").is_file()),
+            (pdir / f"{ver}_neon_critique.md" for ver in ("v5", "v4", "v3", "v2") if (pdir / f"{ver}_neon_critique.md").is_file()),
             pdir / "v2_neon_critique.md",
         )
 
@@ -63,31 +63,31 @@ def main() -> None:
             continue
 
         asset_key = f"pilot_{cat}/{aid}"
-        v2_code = scrub_text(v_final_script.read_text(encoding="utf-8")).strip()
+        v_final_code = scrub_text(v_final_script.read_text(encoding="utf-8")).strip()
 
-        # F1: Pure Text-Only -> Complete Standalone v4 De-AI Python Builder (ZERO reference image cheat!)
+        # F1: Pure Text-Only -> Complete Standalone v5 9.5+ Sculpted & Hand-Painted Python Builder (ZERO reference image cheat!)
         tex_rule = (
-            "单张 512×512 RGBA 手绘 `Textures/albedo.png`（Wildsbound 去 AI 7 阶色相偏移色板 + 模型空间连续宏观光影 + 方向性 `2×2`/`L`/`T` 手绘色簇 + 严禁单面横条与 `for` 循环波点 + 硬透薄片严格二值 alpha {0,255}）"
+            "单张 512×512 RGBA 纯手绘像素 `Textures/albedo.png`（Wildsbound 去 AI 7 阶色相偏移色板 + 关键英雄面逐像素手绘色号矩阵 `PAINT` + 次级面安静纯线性模型空间宏观光影 + 严禁 `sin/cos` 程序化波纹与 `random` 散点 + 硬透薄片严格二值 alpha {0,255}）"
             if tmode == "albedo_only"
-            else "6 通道 512×512 LabPBR 1.3（`albedo/normal/roughness/metallic/height/emissive`，基于 `deai_mc_tex.py` 7 阶暗色保真配方、`height∈[118,136]`、逐岛单位法线 `normal_min_z>=245`、全 6 通道 0 棋盘 0 孤点、1px 非金属黑釉凹槽隔离自发光）"
+            else "6 通道 512×512 LabPBR 1.3（`albedo/normal/roughness/metallic/height/emissive`，关键面逐像素手绘色号矩阵 + 次级面纯线性模型空间光影、严禁 `sin/cos` 波纹与 `random` 散点、7 阶暗色保真 `oiled_iron`/`tarnished_gold`、`height∈[118,136]`、逐岛单位法线 `normal_min_z>=245`、全 6 通道含外扩槽 0 棋盘 0 孤点、1px 非金属黑釉凹槽隔离自发光）"
         )
         f1_user = (
-            f"请从零编写一个单文件、无外部依赖（仅标准库 + `numpy` + `Pillow`）、可直接运行的 Python 生成脚本，构建原创资产 `{aid}`。\n\n"
+            f"请从零编写一个单文件、无外部依赖（仅标准库 + `numpy` + `Pillow`）、可直接运行的 Python 生成脚本，按 Wildsbound 9.5+ 英雄级标准构建原创资产 `{aid}`。\n\n"
             f"- **品类 / 贴图模式**：`{cat}` · `{tmode}`\n"
             f"- **美术与结构要求**：{desc}\n"
-            f"- **输出契约**：接收 `--out-dir <DIR>`，输出 `<DIR>/{aid}.bbmodel` 与 {tex_rule}；满足 RFC-0016 `1.0–2.0 px/BB` 方形纹素连贯带、90% 纯旋转方块雕塑（最多 10% 硬透薄片）、接地 `min_y == 0.0`、零孤立单像素、零 2×2 棋盘格、零四边暗/亮框与纯旋转闭合 FK 动画。"
+            f"- **输出契约**：接收 `--out-dir <DIR>`，输出 `<DIR>/{aid}.bbmodel` 与 {tex_rule}；满足 RFC-0016 `1.0–2.2 px/BB` 方形纹素连贯带、复合斜面 `slope()` 雕塑方块（最多 10% 硬透薄片）、接地 `min_y == 0.0`、零共面穿模、零孤立单像素、零 2×2 棋盘格、零四边暗/亮框与纯旋转闭合 FK 动画。"
         )
         records.append({
             "id": f"track_f_text23d_{aid}",
             "track": "track_f_pilot_text_to_3d",
-            "source_model": "gemini-neon-pilot-v4-deai",
+            "source_model": "opus55-gemini-pilot-v5-9.5plus",
             "asset_id": asset_key,
             "stage": "w1w2",
             "images": [],
             "messages": [
                 {"role": "system", "content": SYSTEM_MODELER},
                 {"role": "user", "content": f1_user},
-                {"role": "assistant", "content": f"```python\n{v2_code}\n```"},
+                {"role": "assistant", "content": f"```python\n{v_final_code}\n```"},
             ],
         })
 
@@ -114,17 +114,17 @@ def main() -> None:
                 ],
             })
 
-            # F3: True A/B Visual Rework (v1 Board + Neon Critique + De-AI Charter -> Clean Reworked v4 Script)
+            # F3: True A/B Visual Rework (v1 Board + Neon Critique + De-AI Charter -> Clean Reworked v5 9.5+ Script)
             if v1_script.is_file():
                 v1_code = scrub_text(v1_script.read_text(encoding="utf-8")).strip()
                 diff_lines = list(difflib.unified_diff(
-                    v1_code.splitlines(), v2_code.splitlines(),
+                    v1_code.splitlines(), v_final_code.splitlines(),
                     fromfile=f"build_{aid}_v1.py", tofile=f"build_{aid}.py", lineterm="", n=2
                 ))
                 records.append({
                     "id": f"track_f_ab_rework_{aid}",
                     "track": "track_f_pilot_ab_rework",
-                    "source_model": "gemini-neon-pilot-v4-deai",
+                    "source_model": "opus55-gemini-pilot-v5-9.5plus",
                     "asset_id": asset_key,
                     "stage": "rework",
                     "images": [img_v1],
@@ -134,14 +134,14 @@ def main() -> None:
                             {"type": "image"},
                             {"type": "text", "text": (
                                 f"以下是资产 `{aid}` 的 v1 六视角审校图以及独立美术总监的 P0/P1 返修批注：\n\n{crit1}\n\n"
-                                f"请针对每一条 P0/P1 问题实施精准结构、坐标、UV 与去 AI 手绘贴图重构（升级 512×512、7 阶色相偏移色板、跨块宏观光影与有机笔刷色簇），输出可直接运行的完整单文件脚本。"
+                                f"请针对每一条 P0/P1 问题实施 v5 9.5+ 英雄级结构与纯手绘贴图重构（沉入式复合斜面 `slope()` 雕塑、512×512 方形纹素、7 阶色相偏移色板、关键面逐像素手绘色号矩阵 `PAINT` + 次级面纯线性模型空间光影，彻底消除 `sin/cos` 波纹与 `random` 散点），输出可直接运行的完整单文件脚本。"
                             )},
                         ]},
-                        {"role": "assistant", "content": f"已完成全部 P0/P1 结构与去 AI 材质重构（关键改动摘要 `+{sum(1 for l in diff_lines if l.startswith('+'))}/-{sum(1 for l in diff_lines if l.startswith('-'))}` 行），完整可运行脚本如下：\n\n```python\n{v2_code}\n```"},
+                        {"role": "assistant", "content": f"已完成全部 P0/P1 英雄级雕塑与纯手绘去 AI 材质重构（关键改动摘要 `+{sum(1 for l in diff_lines if l.startswith('+'))}/-{sum(1 for l in diff_lines if l.startswith('-'))}` 行），完整可运行脚本如下：\n\n```python\n{v_final_code}\n```"},
                     ],
                 })
 
-        # F4: Final De-AI Reworked Board (A/B Comparison: v1 + Final -> Independent Neon Final Verification)
+        # F4: Final v5 9.5+ Reworked Board (A/B Comparison: v1 + v5 Final -> Independent Art Director Final Verification)
         if img_v1 and img_v2 and v_final_crit.is_file():
             crit2 = scrub_text(v_final_crit.read_text(encoding="utf-8")).strip()
             records.append({
@@ -156,7 +156,7 @@ def main() -> None:
                     {"role": "user", "content": [
                         {"type": "image"},
                         {"type": "image"},
-                        {"type": "text", "text": f"图 1 为资产 `{aid}` 返修前（v1），图 2 为按 Wildsbound 去 AI 贴图宪章重构后的终版同机位六视角 RayFlock Cycles 审校板。请逐项复核结构与去 AI 像素工艺改进幅度，并给出最终评分与判定。"},
+                        {"type": "text", "text": f"图 1 为资产 `{aid}` 返修前（v1），图 2 为按 Wildsbound 9.5+ 雕塑与去 AI 纯手绘贴图宪章重构后的 v5 终版同机位六视角 RayFlock Cycles 审校板。请逐项复核结构雕塑、动画间隙与纯手绘像素工艺改进幅度，并给出最终评分与判定。"},
                     ]},
                     {"role": "assistant", "content": crit2},
                 ],

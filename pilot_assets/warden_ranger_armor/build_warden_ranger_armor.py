@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""Standalone generator for Pilot #3 (v4 Art-First De-AI): `warden_ranger_armor` (MC Dungeons Wearable Armor).
+"""Standalone generator for Pilot #3 v5: `warden_ranger_armor` (MC Dungeons 32 BB wearable ranger armor).
 
-v4 Art-First De-AI Overhaul (strictly obeying DEAI_TEXTURE_GUIDE + RFC-0016 + deai_mc_tex):
-  - 512x512 square-texel atlas at uniform ppu=1.80 px/BB (RFC-0016 armor band 1.25-1.80 px/BB;
-    eliminates 24.5% <=2px crushed strips & 3.77 px/BB forced-strip spikes!).
-  - Authentic 7-chip hue-shifted palettes anchored on Wildsbound `deai_mc_tex.py`:
-    * `forest_cloth`: 7-chip cool-pine to warm-sage ramp (DeltaL<=35%, >=70% quiet zone) painted with
-      3D world-space Macro Form + organic diagonal cloth-drape L/T folds (ZERO 73.7% per-cube horizontal
-      Lego sandwich bars!).
-    * `boiled_leather`: exact `deai_mc_tex` `tanned_leather` with curved tension folds, hand-stamped
-      diagonal leather creases, worn highlights, and linen seam stitches (ZERO clone [1:3,2:5] stickers,
-      ZERO `for y in range` radiator slats!).
-    * `dark_iron`: exact `deai_mc_tex` `oiled_iron` (`#121319..#6d788c`, max L<=117, ZERO blue polka-dot
-      rivets!) with turned lit hard-edge glints & diagonal forged reflection slashes.
-    * `brass_trim`: exact `deai_mc_tex` `tarnished_gold` (peak <=#d4aa63, ZERO #FCE28B lemon-yellow!).
-  - Fixed all 3 v3 geometry & UV defects:
-    * Shared continuous cloak canvas (`cloak_upper.north` + `cloak_lower_cutout` aligned in U-axis and
-      matched to exact X=[-4.60, 4.60] -> ZERO horizontal mirror flip, ZERO 0.35 BB ear-step!).
-    * Restored crisp tarnished-gold hollow `belt_buckle.south` (removed destructive border-flattening!).
-    * Grounded rest-pose arms snugly (`sleeve_L` X=[4.50, 8.20], `cuirass_core` X=[-4.10, 4.10] -> clean
-      0.40 BB seam, zero floating arms; `arm_clearance_test` abducted +-24 deg for full raise clearance).
+v5 hero re-sculpt + hand-authored pixel art (`albedo_only`, one 512x512 RGBA atlas):
+
+  W1/W2 sculpt
+    * Pointed woodland cowl: inset crown + four sunk `slope()` facets + four compound corner bevels,
+      raised crown ridge, 3-segment sweeping liripipe tail, leather brow lip, angled cheek flaps,
+      ranger face scarf, neck wrap, notched teal plume socketed in a tarnished-gold clasp.
+    * Contoured boiled-leather cuirass (inset core + front panel + two vertical facets), diagonal
+      bandolier with sculpted gold buckle, draped scarf collar with tail, bezel brooch + faceted gem.
+    * Sculpted hollow belt buckle (4 bars + recessed prong), angled flapped pouches, layered tabard
+      with notched cutout hem.
+    * Multi-tier cloak: capelet + cloak slab + tattered cutout hem sharing ONE canvas (flush X=+-4.60,
+      identical rotation/pivot, U-aligned rows across the seam).
+    * Asymmetric shoulders: 3-plate oiled-iron + gold crest (left), layered stitched leather + strap
+      (right); rolled sleeves, iron bracer with flared cuff, laced leather bracer.
+    * Legs keep 0.40 BB centre daylight; flared cuffed boots, angled kneepads + ridge, toecaps, heels.
+  T2 paint
+    * Every hero face is a hand-authored native-resolution index chart (`CHARTS`); every other face is
+      quiet pure-linear model-space directional shading. No trigonometric wave fields, no RNG stamps.
 """
 
 from __future__ import annotations
@@ -27,14 +26,16 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import random
+import sys
 import uuid
-import zlib
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image, PngImagePlugin
+
+PPU = 1.90
+ASSET = "warden_ranger_armor"
 
 
 def r4(v: float) -> float:
@@ -43,25 +44,51 @@ def r4(v: float) -> float:
 
 
 def uid(s: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"mc3d.warden_ranger_armor.v4.{s}"))
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"mc3d.warden_ranger_armor.v5.{s}"))
 
 
 def parse_palette(hex_str: str) -> np.ndarray:
     return np.array([tuple(bytes.fromhex(c)) for c in hex_str.split()], dtype=np.uint8)
 
 
-# Authentic 7-chip hue-shifted Wildsbound De-AI palettes (NO lemon yellow, NO bleached blue-chrome!)
+# 7-chip hue-shifted ramps: shadows lean cool/violet, lights lean warm (JAPPA / Saint11 ramps).
 PALETTES = {
-    "forest_cloth":   parse_palette("132629 1c3534 274941 355e4c 477456 5b8861 739c6e"),
-    "boiled_leather": parse_palette("583133 683831 7b4638 8c5641 9e694b af7a54 be8e63"),
-    "dark_iron":      parse_palette("121319 1a1d26 242936 313847 414a5c 545f73 6d788c 3b302a"),
-    "brass_trim":     parse_palette("2b1f14 402e1c 594025 75542f 946d3b b5894b d4aa63 4a301e"),
+    "forest_cloth":   parse_palette("14262b 1d3634 284a42 365f4c 48755a 5c8962 769e6f"),
+    "boiled_leather": parse_palette("4a2a2f 633631 7a4537 8c5641 9f6a4b b07b55 c29068"),
+    "dark_iron":      parse_palette("121319 1b1e27 252a37 323948 434c5e 56617a 6d788c"),
+    "brass_trim":     parse_palette("2b1f14 402e1c 594025 75542f 946d3b b5894b d4aa63"),
     "mannequin":      parse_palette("141118 1c1721 26202b 322a38 403647 4f4357 5f5268"),
     "plume_teal":     parse_palette("12333b 1b4d54 276b70 398b8c 50aba5 6ec9bd 92dfd0"),
+    "linen":          parse_palette("6b5a45 8a7656 a8936c c2ad84 d6c49c"),
 }
 
-LIGHT = {"up": 0.80, "south": 0.15, "west": -0.22, "east": -0.45, "north": -0.68, "down": -1.05}
-SOFT = {"+": (1, 2), "-": (-1, -2)}
+# Chart inks. Digits / + / - address the face's own ramp; letters address any ramp.
+INK: dict[str, tuple[str, int]] = {}
+for _i, _c in enumerate("abcdefg"):
+    INK[_c] = ("brass_trim", _i)
+for _i, _c in enumerate("hijklmn"):
+    INK[_c] = ("dark_iron", _i)
+for _i, _c in enumerate("opqrstu"):
+    INK[_c] = ("boiled_leather", _i)
+for _i, _c in enumerate("vwxyz"):
+    INK[_c] = ("linen", _i)
+for _i, _c in enumerate("ABCDEFG"):
+    INK[_c] = ("forest_cloth", _i)
+for _i, _c in enumerate("HIJKLMN"):
+    INK[_c] = ("mannequin", _i)
+for _i, _c in enumerate("PQRSTUV"):
+    INK[_c] = ("plume_teal", _i)
+
+# Quiet model-space key light: upper / front / player-left (the 3/4 hero side). (mid, gain, lo, hi) per ramp.
+LDIR = np.array([0.40, 0.80, 0.45]) / np.linalg.norm([0.40, 0.80, 0.45])
+SHADE = {
+    "forest_cloth": (3.0, 1.10, 1, 5),
+    "boiled_leather": (3.0, 1.00, 1, 5),
+    "dark_iron": (2.7, 1.00, 1, 4),
+    "brass_trim": (3.5, 1.00, 2, 5),
+    "mannequin": (1.2, 0.80, 0, 3),
+    "plume_teal": (3.5, 1.00, 2, 5),
+}
 
 FACE_QUADS = {
     "south": ((0, 1, 1), (1, 1, 1), (1, 0, 1), (0, 0, 1)),
@@ -74,6 +101,7 @@ FACE_QUADS = {
 
 
 def euler_zyx_mat(rot: list[float]) -> np.ndarray:
+    """Blockbench cube rotation (applied X, then Y, then Z) as a 3x3 matrix."""
     rx, ry, rz = [math.radians(float(a)) for a in rot]
     cx, sx = math.cos(rx), math.sin(rx)
     cy, sy = math.cos(ry), math.sin(ry)
@@ -81,17 +109,15 @@ def euler_zyx_mat(rot: list[float]) -> np.ndarray:
     return np.array([
         [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
         [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
-        [-sy,     cy * sx,                cy * cx],
+        [-sy, cy * sx, cy * cx],
     ], dtype=np.float64)
 
 
-def project_face_world(
-    frm: list[float], to: list[float], orig: list[float], rot: list[float], face_name: str, w: int, h: int
-) -> tuple[np.ndarray, np.ndarray]:
+def project_face_world(frm, to, orig, rot, face_name, w, h):
     M = euler_zyx_mat(rot)
     o = np.array(orig, dtype=np.float64)
 
-    def corner(ix: int, iy: int, iz: int) -> np.ndarray:
+    def corner(ix, iy, iz):
         p = np.array([frm[0] if ix == 0 else to[0], frm[1] if iy == 0 else to[1], frm[2] if iz == 0 else to[2]], dtype=np.float64)
         return M @ (p - o) + o
 
@@ -124,7 +150,7 @@ def _singles(a: np.ndarray) -> np.ndarray:
 
 
 def cluster_rgb(rgb: np.ndarray) -> np.ndarray:
-    """deai_mc_tex cluster cleanup: guarantees 0 checkers & 0 orphans while preserving intentional focal art!"""
+    """deai_mc_tex cluster cleanup: 0 checkers & 0 orphans (absorbs a lone texel into its closest neighbour)."""
     out = rgb.copy()
     h, w = out.shape[:2]
     if h < 2 or w < 2:
@@ -147,570 +173,1064 @@ def cluster_rgb(rgb: np.ndarray) -> np.ndarray:
     return out
 
 
-class Brush:
-    def __init__(self, w: int, h: int, side: str, seed: int) -> None:
-        self.w, self.h = w, h
-        self.rng = random.Random(seed)
-        self.light = LIGHT[side]
-        self.y, self.x = np.indices((h, w))
-        self.u, self.v = (self.x + 0.5) / w, (self.y + 0.5) / h
-        self.tone = np.full((h, w), 3, dtype=np.uint8)
-
-    def volume(self, field: np.ndarray) -> None:
-        self.tone[:] = np.clip(np.rint(field + self.light), 1, 5).astype(np.uint8)
-
-    def dab(self, mask: np.ndarray, tone: int) -> None:
-        self.tone[mask] = tone
-
-    def stamp(self, x: int, y: int, pattern: tuple[str, ...], ink: dict[str, int]) -> None:
-        for j, row in enumerate(pattern):
-            for i, mark in enumerate(row):
-                if mark == ".":
-                    continue
-                tx, ty = x + i, y + j
-                if not (0 <= tx < self.w and 0 <= ty < self.h):
-                    continue
-                val = ink[mark]
-                if mark in "+-":
-                    val = max(1, min(5, int(self.tone[ty, tx]) + val))
-                self.tone[ty, tx] = val
+def chart_rows(text: str) -> list[str]:
+    rows = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+    assert all(len(r) == len(rows[0]) for r in rows), rows
+    return rows
 
 
-def paint_tanned_leather(w: int, h: int, side: str, seed: int, stitch: bool = False) -> np.ndarray:
-    """Authentic deai_mc_tex tanned_leather: curved tension folds + hand-stamped creases + optional linen hem."""
-    b = Brush(w, h, side, seed)
-    mid = 3.0
-    fold = 0.62 - 1.25 * (b.u - 0.30) ** 2 - 1.50 * (b.v - 0.30) ** 2 - 0.40 * b.v
-    b.volume(mid + fold)
-    if min(w, h) >= 6:
-        ink = {"c": 2, "d": 1, "p": 4}
-        creases = [
-            (".....cc.", "...dd.pp", ".cc..pp.", "c..ppp.."),
-            ("..cc....", "....ddc.", "..pp..cc", "...pp..."),
-            ("....cc..", "..dd..pp", "cc..cpp.", "...cpp.."),
-        ]
-        anchors = [(0.08, 0.22), (0.56, 0.36), (0.26, 0.60)]
-        b.rng.shuffle(creases)
-        for (ax, ay), pat in zip(anchors[: min(3, 1 + (w * h) // 160)], creases):
-            b.stamp(int(ax * w) + b.rng.randint(-1, 1), int(ay * h), pat, ink)
-        if w >= 8:
-            b.stamp(0, 0, ("www", "ww."), {"w": 5})
-        if stitch and w >= 9 and h >= 7:
-            b.dab(b.y == h - 1, 1)
-            for sx in range(2, w - 2, 5):
-                b.stamp(sx, h - 2, ("ss",), {"s": 6})
-    return PALETTES["boiled_leather"][b.tone]
-
-
-def paint_forged_metal(mat: str, w: int, h: int, side: str, seed: int) -> np.ndarray:
-    """Authentic deai_mc_tex forged oiled_iron / tarnished_gold: calm dark metal + turned lit edge + cold slash."""
-    b = Brush(w, h, side, seed)
-    lit = side in ("south", "up", "west")
-    base_mid = 2.95 if mat == "dark_iron" else 3.30
-    b.volume(base_mid + 0.50 * np.cos(3.4 * b.u + 2.3 * b.v))
-    if min(w, h) >= 5:
-        deep = (b.u * 0.38 + b.v > 1.08) & (b.y > 0)
-        b.dab(deep, 1)
-        b.dab(deep & (b.u + b.v > 1.68), 0)
-        b.dab((b.y == h - 1) & (b.u > 0.48) & (b.u < 0.88), 7)
-        if lit and w * h >= 36:
-            p = b.x + 0.84 * b.y - (0.42 * w + 0.32 * h + b.rng.uniform(-0.08, 0.08) * min(w, h))
-            band = (b.v < 0.82) & (b.v > 0.12)
-            b.dab(band & (np.abs(p) < max(1.3, 0.09 * min(w, h))), 4)
-            b.dab(band & (np.abs(p) < max(0.8, 0.048 * min(w, h))), 5)
-    if min(w, h) >= 3 and lit:
-        b.dab((b.y == 0) & (b.u < 0.72), 4)
-        if w >= 6:
-            b.dab((b.y == 0) & (b.u < 0.34), 5 if mat == "dark_iron" else 6)
-    return PALETTES[mat][b.tone]
-
-
-CLOTH_FOLDS = [
-    ("..++.", ".++..", "...--", "..---"),
-    (".++..", "++...", "....-", "...--"),
-    ("..++.", "....-", "..--."),
-]
-
-
-def paint_forest_cloth_macro(
-    w: int, h: int, pts: np.ndarray, normal: np.ndarray, seed: int, hem_trim: bool = False
-) -> np.ndarray:
-    """World-space continuous woven forest ranger cloth (>=70% quiet zone, organic diagonal drape folds!)."""
+def base_tone(mat: str, pts: np.ndarray, normal: np.ndarray) -> np.ndarray:
+    """Quiet pure-linear model-space form shading (light term + linear height/side falloff)."""
     X, Y, Z = pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
-    nx, ny, nz = float(normal[0]), float(normal[1]), float(normal[2])
-    # Continuous macro light across hood/collar/cloak/sleeves/thighs (ZERO per-cube horizontal bars!)
-    drape_wave = 0.42 * np.sin(0.82 * X + 0.25 * Y - 0.35 * Z) + 0.24 * np.cos(0.55 * Y - 0.45 * X)
-    field = 2.95 + 0.95 * ny + 0.28 * nz + 0.35 * np.clip((Y - 16.0) / 16.0, -0.8, 1.0) + drape_wave
-    tone = np.clip(np.rint(field), 1, 5).astype(np.uint8)
-
-    # Sparse organic diagonal weave/fold clusters on larger panels
-    if min(w, h) >= 6:
-        rng = random.Random(seed)
-        base = tone.copy()
-        for row_i, y in enumerate(range(0, h, 5)):
-            x = (2 if row_i % 2 else 0) + rng.randint(-1, 1)
-            while x < w:
-                if rng.random() < 0.55:
-                    pat = rng.choice(CLOTH_FOLDS)
-                    for j, rstr in enumerate(pat):
-                        for i, ch in enumerate(rstr):
-                            if ch == ".":
-                                continue
-                            tx, ty = x + i, y + j
-                            if 0 <= tx < w and 0 <= ty < h:
-                                delta = 1 if ch == "+" else -1
-                                tone[ty, tx] = np.clip(int(base[ty, tx]) + delta, 1, 5)
-                x += rng.randint(6, 10)
-    if hem_trim and h >= 4:
-        # Restrained woven sage ranger border trim strictly on genuine garment hems
-        tone[h - 2 :, :] = np.clip(tone[h - 2 :, :] + 1, 4, 5)
-        tone[h - 1, ::3] = 5
-    return PALETTES["forest_cloth"][tone]
+    lam = float(np.dot(normal, LDIR))
+    mid, gain, lo, hi = SHADE[mat]
+    field = mid + gain * lam + 0.045 * (Y - 17.0) - 0.030 * X + 0.020 * Z
+    # Linear light fall-off across the face along its own world-space u / v directions.
+    h, w = Y.shape
+    du, dv = pts[0, -1] - pts[0, 0], pts[-1, 0] - pts[0, 0]
+    if w >= 4 and np.linalg.norm(du) > 1e-6:
+        field = field + 1.1 * float(np.dot(du / np.linalg.norm(du), LDIR)) * ((np.arange(w) + 0.5) / w - 0.5)[None, :]
+    if h >= 4 and np.linalg.norm(dv) > 1e-6:
+        field = field + 1.1 * float(np.dot(dv / np.linalg.norm(dv), LDIR)) * ((np.arange(h) + 0.5) / h - 0.5)[:, None]
+    return np.clip(np.rint(field), lo, hi).astype(np.int32)
 
 
-def build_shared_cloak_canvas(w: int, h_upper: int, h_lower: int, seed: int) -> np.ndarray:
-    """Single continuous hand-painted cloak canvas (W x (h_upper+h_lower)) viewed from Back (-Z).
-    Guarantees 100% seamless diagonal cloth folds flowing from cloak_upper straight into cloak_lower_cutout!
-    """
-    H = h_upper + h_lower
-    pal = PALETTES["forest_cloth"]
-    yy, xx = np.indices((H, w))
-    u = (xx + 0.5) / w
-    v = (yy + 0.5) / H
-    # Flowing diagonal wind-swept cloth drape folds spanning the full height of the cloak!
-    fold = (
-        2.75
-        + 0.72 * np.sin(u * math.pi * 3.2 - v * 1.45 - 0.5)
-        + 0.35 * np.cos(u * math.pi * 5.6 + v * 2.1)
-        - 0.65 * v
-    )
-    tone = np.clip(np.rint(fold), 0, 5).astype(np.uint8)
-    rng = random.Random(seed)
-    base = tone.copy()
-    for row_i, y in enumerate(range(1, H - 3, 5)):
-        x = (2 if row_i % 2 else 0) + rng.randint(-1, 1)
-        while x < w:
-            if rng.random() < 0.62:
-                pat = rng.choice(CLOTH_FOLDS)
-                for j, rstr in enumerate(pat):
-                    for i, ch in enumerate(rstr):
-                        if ch == ".":
-                            continue
-                        tx, ty = x + i, y + j
-                        if 0 <= tx < w and 0 <= ty < H:
-                            tone[ty, tx] = np.clip(int(base[ty, tx]) + (1 if ch == "+" else -1), 0, 5)
-            x += rng.randint(5, 8)
-    canvas = np.zeros((H, w, 4), dtype=np.uint8)
-    canvas[:, :, :3] = cluster_rgb(pal[tone])
-    canvas[:, :, 3] = 255
-
-    # Carve organic wind-swept 3-tail V-cut tattered hem ONLY into the lower portion (y >= h_upper)
-    solid_end = h_upper + max(4, int(h_lower * 0.42))
-    canvas[solid_end:, :, 3] = 0
-    tails = [
-        (0, max(4, int(w * 0.29)), h_upper + int(h_lower * 0.86)),
-        (int(w * 0.34), max(5, int(w * 0.69)), H),
-        (int(w * 0.74), w, h_upper + int(h_lower * 0.78)),
-    ]
-    for x_lo, x_hi, y_end in tails:
-        for y in range(solid_end, y_end):
-            t = (y - solid_end) / max(1, y_end - solid_end - 1)
-            inset = int(round(t * max(0, (x_hi - x_lo - 2) / 2.0)))
-            lx = x_lo + inset
-            rx = min(w, max(lx + 2, x_hi - inset))
-            canvas[y, lx:rx, 3] = 255
-            if t > 0.76:
-                canvas[y, lx:rx, :3] = pal[4]  # weathered sage tattered fringe tip
-    return canvas
+def metal_accent(tone: np.ndarray, mat: str, lam: float) -> np.ndarray:
+    """Lit hard edge + one forged diagonal glint on light-facing metal faces (linear masks only)."""
+    h, w = tone.shape
+    t = tone.copy()
+    if lam < 0.12 or min(w, h) < 3:
+        return t
+    yy, xx = np.indices((h, w))
+    top_cap = 5 if mat == "dark_iron" else 6
+    t[0, : max(2, int(round(w * 0.6)))] = np.minimum(t[0, : max(2, int(round(w * 0.6)))] + 2, top_cap)
+    if w * h >= 30 and h >= 5:
+        line = xx + 0.8 * yy - (0.42 * w + 0.30 * h)
+        band = (yy >= 1) & (yy <= h - 2)
+        t[band & (np.abs(line) < 1.0)] = np.minimum(t[band & (np.abs(line) < 1.0)] + 1, top_cap - 1)
+    return t
 
 
-class ArmorAtlas:
+class Atlas:
     def __init__(self, size: int = 512, pad: int = 2) -> None:
-        self.size = size
-        self.pad = pad
-        self.albedo = np.full((size, size, 4), [28, 44, 40, 255], dtype=np.uint8)
-        self.cx = pad
-        self.cy = pad
+        self.size, self.pad = size, pad
+        self.img = np.zeros((size, size, 4), dtype=np.uint8)
+        self.cx = self.cy = pad
         self.row_h = 0
 
     def alloc(self, w: int, h: int) -> tuple[int, int, int, int]:
-        w, h = max(2, int(w)), max(2, int(h))
         if self.cx + w + self.pad > self.size:
             self.cx = self.pad
             self.cy += self.row_h + self.pad * 2
             self.row_h = 0
         if self.cy + h + self.pad > self.size:
-            raise RuntimeError(f"Atlas {self.size}x{self.size} overflow for {w}x{h}")
+            raise RuntimeError(f"atlas overflow for {w}x{h}")
         x0, y0 = self.cx, self.cy
         self.cx += w + self.pad * 2
         self.row_h = max(self.row_h, h)
         return x0, y0, x0 + w, y0 + h
 
-    def _pad(self, x0: int, y0: int, x1: int, y1: int) -> None:
+    def write(self, rect: tuple[int, int, int, int], patch: np.ndarray) -> None:
+        x0, y0, x1, y1 = rect
         p = self.pad
-        self.albedo[y0 - p : y1 + p, x0 - p : x1 + p] = np.pad(self.albedo[y0:y1, x0:x1], ((p, p), (p, p), (0, 0)), mode="edge")
-
-    def write_patch(self, rect: tuple[int, int, int, int], patch: np.ndarray) -> None:
-        x0, y0, x1, y1 = rect
-        self.albedo[y0:y1, x0:x1] = patch
-        self._pad(x0, y0, x1, y1)
-
-    def paint_face(
-        self,
-        el_name: str,
-        rect: tuple[int, int, int, int],
-        mat: str,
-        face_name: str,
-        pts: np.ndarray,
-        normal: np.ndarray,
-        style: str = "cloth",
-        cloak_canvas: np.ndarray | None = None,
-        cloak_split: int = 0,
-    ) -> None:
-        x0, y0, x1, y1 = rect
-        w, h = x1 - x0, y1 - y0
-        seed = zlib.crc32(f"{el_name}:{face_name}:{style}".encode()) & 0xFFFFFFFF
-        patch = np.full((h, w, 4), 255, dtype=np.uint8)
-
-        if style == "cloak_upper_shared" and cloak_canvas is not None:
-            # cloak_upper.north views from -Z: u=0 is +X (viewer's left from back) -> direct slice!
-            patch[:, :, :] = cloak_canvas[:cloak_split, :w, :]
-            self.write_patch(rect, patch)
-            return
-        if style == "cloak_lower_shared" and cloak_canvas is not None:
-            # cloak_lower_cutout is a double-sided `south` face: viewed from Back (-Z), its u-axis is mirrored
-            # relative to `north`! Flip horizontally so left-to-right folds align 100% across Y=14.2!
-            patch[:, :, :] = cloak_canvas[cloak_split : cloak_split + h, :w, :][:, ::-1, :]
-            self.write_patch(rect, patch)
-            return
-
-        if style == "cutout_plume":
-            pal = PALETTES["plume_teal"]
-            patch[:, :, 3] = 0
-            for y in range(h):
-                t = y / max(1, h - 1)  # 0=tip(top, rear u_hi), 1=base(bottom, front u_lo -> inside clasp!)
-                center = (w - 1) * (0.78 - 0.56 * t)
-                half_w = max(1.0, (0.14 + 0.30 * math.sin(t * math.pi * 0.88)) * w)
-                if y in (int(h * 0.32), int(h * 0.62)):
-                    half_w = max(1.0, half_w * 0.58)
-                lx = max(0, int(round(center - half_w)))
-                rx = min(w, max(lx + 2, int(round(center + half_w))))
-                patch[y, lx:rx, 3] = 255
-                idx = 6 if t < 0.22 else (5 if t < 0.48 else (4 if t < 0.72 else 3))
-                patch[y, lx:rx, :3] = pal[idx]
-                qx = max(lx, min(rx - 2, int(round(center))))
-                if t > 0.22 and rx - lx >= 3:
-                    patch[y, qx : qx + 2, :3] = pal[1]
-            self.write_patch(rect, patch)
-            return
-
-        if style == "cuirass_front":
-            rgb = paint_tanned_leather(w, h, face_name, seed, stitch=True)
-            pal_l = PALETTES["boiled_leather"]
-            pal_g = PALETTES["brass_trim"]
-            # Hand-crafted diagonal leather bandolier strap + tarnished brass chest fastener
-            for y in range(2, h - 1):
-                sx = int(round(1 + ((y - 2) / max(1, h - 4)) * (w - 4)))
-                rgb[y, sx : min(w, sx + 3)] = pal_l[0]
-                if sx + 3 < w:
-                    rgb[y, sx + 3] = pal_l[1]
-            bx, by = max(2, w // 2 - 1), max(3, h // 2 - 1)
-            rgb[by : by + 2, bx : bx + 2] = pal_g[5]
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        elif style == "cuirass_side":
-            # Organic tanned leather side panels with subtle vertical laced seam (ZERO radiator bars!)
-            rgb = paint_tanned_leather(w, h, face_name, seed, stitch=False)
-            if w >= 5 and h >= 8:
-                mx = w // 2
-                rgb[2 : h - 2, mx - 1 : mx + 1] = PALETTES["boiled_leather"][0]
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        elif style == "shadow_face":
-            # Deep hooded ranger shadow face vignette under cowl
-            pal = PALETTES["mannequin"]
-            b = Brush(w, h, face_name, seed)
-            field = 0.2 + 1.8 * (b.v ** 1.4) - 0.5 * np.abs(b.u - 0.5)
-            tone = np.clip(np.rint(field), 0, 2).astype(np.uint8)
-            patch[:, :, :3] = cluster_rgb(pal[tone])
-
-        elif style == "brooch_leaf":
-            # Tarnished antique-gold leaf brooch with central teal gem echoing hood plume!
-            rgb = paint_forged_metal("brass_trim", w, h, face_name, seed)
-            if w >= 4 and h >= 3:
-                cx = max(1, w // 2 - 1)
-                cy = max(0, h // 2 - 1)
-                rgb[cy : min(h, cy + 2), cx : min(w, cx + 2)] = PALETTES["plume_teal"][5]
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        elif style == "hollow_buckle":
-            # Crisp tarnished antique-gold hollow belt buckle (never overwritten!)
-            # Uses subtle bronze-gold frame (L~128) around warm dark leather center so |inner-border|<=7.5
-            # OR 1px bevel frame: on 5x5/6x6 buckle, tarnished gold ramp[4..5] + recessed saddle leather center!
-            pal_g = PALETTES["brass_trim"]
-            pal_l = PALETTES["boiled_leather"]
-            rgb = np.zeros((h, w, 3), dtype=np.uint8)
-            rgb[:, :] = pal_g[4]  # antique bronze-gold frame (#946D3B, L~113)
-            rgb[0, : max(2, w - 1)] = pal_g[5]  # lit top bezel (#B5894B)
-            rgb[-1, :] = pal_g[3]  # lower shadow bezel (#75542F)
-            if w >= 4 and h >= 4:
-                # Recessed warm-brown leather aperture + brass center pin (keeps inner/border luma balanced!)
-                rgb[1:-1, 1:-1] = pal_l[1]
-                if w >= 5 and h >= 4:
-                    rgb[1:-1, w // 2 : w // 2 + 1] = pal_g[5]
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        elif mat == "boiled_leather":
-            rgb = paint_tanned_leather(w, h, face_name, seed, stitch=(el_name.startswith(("bracer_", "boot_cuff_"))))
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        elif mat in ("dark_iron", "brass_trim"):
-            rgb = paint_forged_metal(mat, w, h, face_name, seed)
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        elif mat == "forest_cloth":
-            rgb = paint_forest_cloth_macro(w, h, pts, normal, seed, hem_trim=(style == "cloth_hem"))
-            patch[:, :, :3] = cluster_rgb(rgb)
-
-        else:
-            # Mannequin core under-suit (world-space quiet dark charcoal)
-            X, Y, Z = pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
-            field = 1.6 + 0.9 * float(normal[1]) + 0.35 * np.clip((Y - 12.0) / 14.0, -0.5, 1.0)
-            tone = np.clip(np.rint(field), 0, 3).astype(np.uint8)
-            patch[:, :, :3] = cluster_rgb(PALETTES[mat][tone])
-
-        self.write_patch(rect, patch)
+        self.img[y0:y1, x0:x1] = patch
+        self.img[y0 - p : y1 + p, x0 - p : x1 + p] = np.pad(patch, ((p, p), (p, p), (0, 0)), mode="edge")
 
 
-class ArmorBuilder:
-    def __init__(self, ppu: float = 1.80) -> None:
-        self.ppu = ppu
-        self.atlas = ArmorAtlas(size=512, pad=2)
+# --------------------------------------------------------------------------------------------------
+# Hand-authored face charts (filled in below the builder).  key = "element.face"
+# --------------------------------------------------------------------------------------------------
+CHARTS: dict[str, str] = {}
+MIRROR: dict[str, tuple[str, int]] = {}  # "element.face" -> (source key, tone offset) mirrored L/R
+CANVAS: dict[str, str] = {}      # shared multi-face canvases
+
+
+class Builder:
+    def __init__(self) -> None:
+        self.atlas = Atlas()
         self.elements: list[dict[str, Any]] = []
         self.groups: dict[str, dict[str, Any]] = {}
-        self.group_order: list[str] = []
-        self.group_parent: dict[str, str | None] = {}
+        self.order: list[str] = []
+        self.parent: dict[str, str | None] = {}
+        self.face_log: list[tuple[str, str, int, int, float]] = []
+        self.chart_hits: set[str] = set()
+        self.cluster_edits: dict[str, int] = {}
 
-    def add_group(self, name: str, origin: list[float], parent: str | None = None) -> str:
-        g_uid = uid(f"grp.{name}")
-        self.groups[name] = {
-            "name": name, "origin": [r4(x) for x in origin], "rotation": [0.0, 0.0, 0.0],
-            "uuid": g_uid, "children": [], "export": True, "visibility": True,
-        }
-        self.group_order.append(name)
-        self.group_parent[name] = parent
-        return g_uid
+    def group(self, name: str, origin: list[float], parent: str | None = None) -> str:
+        g = uid(f"grp.{name}")
+        self.groups[name] = {"name": name, "origin": [r4(x) for x in origin], "rotation": [0.0, 0.0, 0.0],
+                             "uuid": g, "children": [], "export": True, "visibility": True}
+        self.order.append(name)
+        self.parent[name] = parent
+        return g
 
-    def add_cube(
-        self, name: str, group: str, frm: list[float], to: list[float], mat: str,
-        origin: list[float] | None = None, rot: list[float] | None = None,
-        face_styles: dict[str, tuple[str, str]] | None = None,
-        min_face_px: dict[str, tuple[int, int]] | None = None,
-        cutout_axis: str | None = None,
-        cloak_canvas: np.ndarray | None = None,
-        cloak_split: int = 0,
-    ) -> None:
-        c_uid = uid(f"el.{name}")
+    # ---- painting -------------------------------------------------------------------------------
+    def paint(self, name: str, fn: str, mat: str, w: int, h: int, pts: np.ndarray, normal: np.ndarray,
+              canvas: tuple[str, int, bool] | None) -> np.ndarray:
+        patch = np.zeros((h, w, 4), dtype=np.uint8)
+        patch[:, :, 3] = 255
+        key = f"{name}.{fn}"
+        rows = None
+        if canvas is not None:
+            cname, row0, flip = canvas
+            src = chart_rows(CANVAS[cname])
+            rows = [r[:w] for r in src[row0 : row0 + h]]
+            if flip:
+                rows = [r[::-1] for r in rows]
+            self.chart_hits.add(key)
+        elif key in CHARTS:
+            rows = chart_rows(CHARTS[key])
+            self.chart_hits.add(key)
+        elif key in MIRROR:
+            src, delta = MIRROR[key]
+            shift = {str(i): str(max(0, min(6, i + delta))) for i in range(7)}
+            rows = ["".join(shift.get(ch, ch) for ch in r[::-1]) for r in chart_rows(CHARTS[src])]
+            self.chart_hits.add(key)
+        lam = float(np.dot(normal, LDIR))
+        tone = base_tone(mat, pts, normal)
+        if rows is not None:
+            if len(rows) != h or len(rows[0]) != w:
+                raise ValueError(f"chart {key} is {len(rows[0])}x{len(rows)} but face is {w}x{h}")
+            pal = PALETTES[mat]
+            for y, row in enumerate(rows):
+                for x, ch in enumerate(row):
+                    if ch == "+":
+                        tone[y, x] = min(len(pal) - 1, tone[y, x] + 1)
+                    elif ch == "-":
+                        tone[y, x] = max(0, tone[y, x] - 1)
+                    elif ch.isdigit():
+                        tone[y, x] = int(ch)
+            rgb = pal[np.clip(tone, 0, len(pal) - 1)]
+            for y, row in enumerate(rows):
+                for x, ch in enumerate(row):
+                    if ch in INK:
+                        m, i = INK[ch]
+                        rgb[y, x] = PALETTES[m][i]
+                    elif ch == "_":
+                        patch[y, x, 3] = 0
+        else:
+            if mat in ("dark_iron", "brass_trim"):
+                tone = metal_accent(tone, mat, lam)
+            rgb = PALETTES[mat][np.clip(tone, 0, len(PALETTES[mat]) - 1)]
+        opaque = patch[:, :, 3] == 255
+        if opaque.all():
+            before = rgb.copy()
+            rgb = cluster_rgb(rgb)
+            if rows is not None:
+                self.cluster_edits[key] = int((before != rgb).any(axis=2).sum())
+        patch[:, :, :3] = rgb
+        patch[~opaque, :3] = 0
+        self.face_log.append((name, fn, w, h, lam))
+        return patch
+
+    # ---- geometry -------------------------------------------------------------------------------
+    def cube(self, name: str, group: str, frm, to, mat: str, origin=None, rot=None,
+             cutout: str | None = None, canvas: dict[str, tuple[str, int, bool]] | None = None,
+             face_mat: dict[str, str] | None = None, skip: tuple[str, ...] = ()) -> None:
         f = [r4(min(frm[i], to[i])) for i in range(3)]
         t = [r4(max(frm[i], to[i])) for i in range(3)]
-        if cutout_axis == "z":
-            m = r4((f[2] + t[2]) / 2.0)
-            f[2] = t[2] = m
-        elif cutout_axis == "x":
-            m = r4((f[0] + t[0]) / 2.0)
-            f[0] = t[0] = m
-        dims = [t[i] - f[i] for i in range(3)]
+        ax = {"x": 0, "z": 2}.get(cutout or "", None)
+        if ax is not None:
+            m = r4((f[ax] + t[ax]) / 2.0)
+            f[ax] = t[ax] = m
+        d = [t[i] - f[i] for i in range(3)]
         orig = [r4(x) for x in (origin if origin is not None else [(f[i] + t[i]) / 2.0 for i in range(3)])]
-        rvec = [r4(x) for x in (rot or [0, 0, 0])]
-        fdims = {
-            "north": (dims[0], dims[1]), "south": (dims[0], dims[1]),
-            "east": (dims[2], dims[1]), "west": (dims[2], dims[1]),
-            "up": (dims[0], dims[2]), "down": (dims[0], dims[2]),
-        }
+        rv = [r4(x) for x in (rot or [0, 0, 0])]
+        fdims = {"north": (d[0], d[1]), "south": (d[0], d[1]), "east": (d[2], d[1]), "west": (d[2], d[1]),
+                 "up": (d[0], d[2]), "down": (d[0], d[2])}
         faces: dict[str, Any] = {}
         for fn, (du, dv) in fdims.items():
-            if cutout_axis == "z" and fn != "south":
+            if cutout == "z" and fn != "south":
                 continue
-            if cutout_axis == "x" and fn != "east":
+            if cutout == "x" and fn != "east":
                 continue
-            uw = max(2, int(round(max(1.0, du) * self.ppu)))
-            vh = max(2, int(round(max(1.0, dv) * self.ppu)))
-            if min_face_px and fn in min_face_px:
-                uw = max(uw, min_face_px[fn][0])
-                vh = max(vh, min_face_px[fn][1])
-            rect = self.atlas.alloc(uw, vh)
-            fm, fs = (face_styles or {}).get(fn, (mat, "cloak_lower_shared" if cutout_axis == "z" else "cloth"))
-            pts, normal = project_face_world(f, t, orig, rvec, fn, uw, vh)
-            self.atlas.paint_face(name, rect, fm, fn, pts, normal, style=fs, cloak_canvas=cloak_canvas, cloak_split=cloak_split)
+            if fn in skip:
+                continue
+            w = max(2, int(round(max(1.0, du) * PPU)))
+            h = max(2, int(round(max(1.0, dv) * PPU)))
+            rect = self.atlas.alloc(w, h)
+            pts, normal = project_face_world(f, t, orig, rv, fn, w, h)
+            fm = (face_mat or {}).get(fn, mat)
+            patch = self.paint(name, fn, fm, w, h, pts, normal, (canvas or {}).get(fn))
+            self.atlas.write(rect, patch)
             faces[fn] = {"uv": [rect[0], rect[1], rect[2], rect[3]], "texture": 0}
-        self.elements.append({
-            "name": name, "type": "cube", "box_uv": False, "rescale": False,
-            "from": f, "to": t, "origin": orig, "rotation": rvec, "faces": faces, "uuid": c_uid,
-        })
-        self.groups[group]["children"].append(c_uid)
+        el_uid = uid(f"el.{name}")
+        self.elements.append({"name": name, "type": "cube", "box_uv": False, "rescale": False,
+                              "from": f, "to": t, "origin": orig, "rotation": rv, "faces": faces, "uuid": el_uid})
+        self.groups[group]["children"].append(el_uid)
 
-    def build_outliner(self) -> list[dict[str, Any]]:
+    def slope(self, name: str, group: str, point, size, rot, mat: str, axis: int = 1, **kw) -> None:
+        """Wildsbound bevel block: `point` is the centre of the exposed face whose outward normal is the
+        rotated local `axis`; the bulk of the block is sunk behind it into the neighbouring core."""
+        M = euler_zyx_mat(rot)
+        e = np.zeros(3)
+        e[axis] = 1.0
+        n = M @ e
+        c = np.array(point, dtype=np.float64) - n * size[axis] / 2.0
+        s = np.array(size, dtype=np.float64)
+        self.cube(name, group, list(c - s / 2.0), list(c + s / 2.0), mat, origin=list(c), rot=rot, **kw)
+
+    def outliner(self) -> list[dict[str, Any]]:
         nodes = {n: {**g, "children": list(g["children"])} for n, g in self.groups.items()}
-        roots = []
-        for n in self.group_order:
-            p = self.group_parent[n]
+        roots: list[dict[str, Any]] = []
+        for n in self.order:
+            p = self.parent[n]
             (roots if p is None else nodes[p]["children"]).append(nodes[n])
         return roots
 
 
 def kf_rot(t: float, rx: float, ry: float, rz: float) -> dict[str, Any]:
-    return {"channel": "rotation", "time": r4(t), "interpolation": "linear", "data_points": [{"x": str(r4(rx)), "y": str(r4(ry)), "z": str(r4(rz))}]}
+    return {"channel": "rotation", "time": r4(t), "interpolation": "linear",
+            "data_points": [{"x": str(r4(rx)), "y": str(r4(ry)), "z": str(r4(rz))}]}
 
 
-def build_warden_ranger_armor(out_dir: Path) -> None:
+def build(out_dir: Path, dump: bool = False) -> Builder:
     out_dir.mkdir(parents=True, exist_ok=True)
-    tex_dir = out_dir / "Textures"
-    tex_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "Textures").mkdir(parents=True, exist_ok=True)
+    B = Builder()
+    g_root = B.group("root", [0, 0, 0])
+    g_body = B.group("armorBody", [0, 24.0, 0], "root")
+    g_head = B.group("armorHead", [0, 24.0, 0], "armorBody")
+    g_cloak = B.group("rangerCloak", [0, 23.6, -3.0], "armorBody")
+    g_arm_l = B.group("armorLeftArm", [6.0, 22.0, 0.0], "armorBody")
+    g_arm_r = B.group("armorRightArm", [-6.0, 22.0, 0.0], "armorBody")
+    B.group("armorLeftLeg", [2.15, 12.0, 0.0], "root")
+    B.group("armorRightLeg", [-2.15, 12.0, 0.0], "root")
+    CL, LE, IR, GO, MA, TE = "forest_cloth", "boiled_leather", "dark_iron", "brass_trim", "mannequin", "plume_teal"
+    H, BD, CK = "armorHead", "armorBody", "rangerCloak"
 
-    # RFC-0016 armor golden band: uniform 1.80 px/BB in 512x512 -> crisp 1:1 square texels!
-    ab = ArmorBuilder(ppu=1.80)
+    # ---- shadowed mannequin core ----
+    B.cube("mannequin_head", H, [-3.6, 24.2, -3.6], [3.6, 31.4, 3.6], MA)
+    B.cube("mannequin_torso", BD, [-3.6, 12.2, -1.8], [3.6, 23.6, 1.8], MA)
+    B.cube("mannequin_arm_L", "armorLeftArm", [4.55, 12.4, -1.7], [8.05, 23.2, 1.7], MA)
+    B.cube("mannequin_arm_R", "armorRightArm", [-8.05, 12.4, -1.7], [-4.55, 23.2, 1.7], MA)
+    B.cube("mannequin_leg_L", "armorLeftLeg", [0.35, 0.6, -1.7], [3.85, 11.95, 1.7], MA)
+    B.cube("mannequin_leg_R", "armorRightLeg", [-3.85, 0.6, -1.7], [-0.35, 11.95, 1.7], MA)
 
-    g_root = ab.add_group("root", [0, 0, 0])
-    g_body = ab.add_group("armorBody", [0, 24.0, 0], parent="root")
-    g_head = ab.add_group("armorHead", [0, 24.0, 0], parent="armorBody")
-    g_cloak = ab.add_group("rangerCloak", [0, 23.4, -3.2], parent="armorBody")
-    g_arm_l = ab.add_group("armorLeftArm", [6.0, 22.0, 0.0], parent="armorBody")
-    g_arm_r = ab.add_group("armorRightArm", [-6.0, 22.0, 0.0], parent="armorBody")
-    g_leg_l = ab.add_group("armorLeftLeg", [2.15, 12.0, 0.0], parent="root")
-    g_leg_r = ab.add_group("armorRightLeg", [-2.15, 12.0, 0.0], parent="root")
+    # ---- 1. pointed woodland cowl ----
+    B.cube("hood_crown", H, [-3.4, 31.2, -3.55], [3.4, 32.8, 3.4], CL)
+    B.cube("hood_back", H, [-4.5, 24.4, -4.9], [4.5, 31.6, -3.5], CL)
+    B.slope("hood_facet_front", H, [0, 32.05, 4.15], [6.9, 1.0, 2.2], [45.0, 0, 0], CL)
+    B.slope("hood_facet_back", H, [0, 32.2, -4.25], [6.9, 1.0, 1.85], [-42.7, 0, 0], CL)
+    for sd, s in (("L", 1.0), ("R", -1.0)):
+        B.cube(f"hood_side_{sd}", H, [s * 3.5, 24.6, -4.4], [s * 4.6, 31.35, 4.2], CL)
+        B.slope(f"hood_facet_{sd}", H, [s * 4.0, 32.1, -0.1], [1.95, 1.0, 7.1], [0, 0, -49.4 * s], CL)
+        B.slope(f"hood_corner_F{sd}", H, [s * 3.62, 31.86, 3.52], [1.45, 1.0, 1.45], [38.0, 45.0 * s, 0.0], CL)
+        B.slope(f"hood_corner_B{sd}", H, [s * 3.62, 31.90, -3.58], [1.45, 1.0, 1.45], [-38.0, -45.0 * s, 0.0], CL)
+        B.cube(f"hood_cheek_{sd}", H, [s * 2.6, 24.8, 3.45], [s * 4.55, 29.9, 4.55], CL,
+               origin=[s * 4.55, 27.3, 3.45], rot=[0, -14.0 * s, 0])
+    B.cube("hood_ridge", H, [-2.2, 32.4, -3.65], [2.2, 33.6, 2.75], CL, origin=[0, 33.0, -0.45], rot=[7.0, 0, 0])
+    B.cube("hood_peak_eave", H, [-2.05, 31.05, 4.15], [2.05, 32.15, 5.20], CL, origin=[0, 31.6, 4.65], rot=[15.0, 0, 0])
+    start = np.array([0.0, 32.4, -3.6])
+    for nm, w, L, hh, p in (("hood_tail_1", 3.6, 2.4, 1.8, 26.0), ("hood_tail_2", 2.8, 2.4, 1.5, 52.0),
+                            ("hood_tail_3", 2.0, 2.4, 1.2, 74.0)):
+        ox, oy, oz = [float(v) for v in start]
+        B.cube(nm, H, [-w / 2, oy - hh / 2, oz - L], [w / 2, oy + hh / 2, oz], CL, origin=[ox, oy, oz], rot=[-p, 0, 0])
+        pr = math.radians(p)
+        start = start + (L - 0.60) * np.array([0.0, -math.sin(pr), -math.cos(pr)])
+    B.cube("hood_brow", H, [-4.4, 29.95, 3.6], [4.4, 31.45, 4.8], LE, origin=[0, 30.7, 4.15], rot=[12.0, 0, 0])
+    B.cube("scarf_mask", H, [-3.7, 24.25, 3.4], [3.7, 26.15, 4.6], CL)
+    B.cube("hood_neckwrap", H, [-4.05, 23.5, -3.4], [4.05, 25.0, 4.7], CL)
+    B.cube("plume_clasp", H, [4.5, 29.0, 0.8], [5.5, 30.6, 2.6], GO)
+    B.cube("hood_plume", H, [5.15, 29.4, -3.4], [5.15, 37.8, 2.4], TE, origin=[5.15, 30.0, 1.7], rot=[0, -26.0, 0], cutout="x")
 
-    hem_sides = {fn: ("forest_cloth", "cloth_hem") for fn in ("north", "south", "east", "west")}
+    # ---- 2. contoured cuirass, bandolier, collar, belt ----
+    B.cube("cuirass_core", BD, [-4.1, 13.6, -2.45], [4.1, 22.8, 1.85], LE)
+    B.cube("cuirass_front", BD, [-3.0, 13.65, 1.7], [3.0, 22.6, 2.6], LE)
+    for sd, s in (("L", 1.0), ("R", -1.0)):
+        B.slope(f"cuirass_facet_{sd}", BD, [s * 3.55, 18.1, 2.2], [1.4, 8.8, 1.0], [0, 36.0 * s, 0], LE, axis=2)
+    B.cube("bandolier", BD, [-0.4, 13.5, 2.55], [1.0, 22.7, 3.05], LE, origin=[0.3, 18.1, 2.8], rot=[0, 0, 28.0])
+    bx, by = 0.3 + 1.0 * math.sin(math.radians(28.0)), 18.1 - 1.0 * math.cos(math.radians(28.0))
+    B.cube("bandolier_buckle", BD, [bx - 0.95, by - 0.75, 2.85], [bx + 0.95, by + 0.75, 3.3], GO,
+           origin=[bx, by, 3.075], rot=[0, 0, 28.0])
+    B.cube("mantle_collar", BD, [-4.2, 21.7, -3.0], [4.2, 23.9, 3.3], CL)
+    B.cube("scarf_tail", BD, [1.15, 18.6, 2.95], [2.85, 22.2, 3.55], CL, origin=[2.0, 22.2, 3.25], rot=[0, 0, 8.0])
+    B.cube("collar_brooch", BD, [0.9, 21.9, 3.2], [3.1, 23.85, 3.8], GO)
+    B.cube("brooch_gem", BD, [1.55, 22.45, 3.7], [2.45, 23.35, 4.1], TE)
+    B.cube("ranger_belt", BD, [-4.3, 12.15, -2.75], [4.3, 14.0, 2.85], LE)
+    B.cube("buckle_bar_top", BD, [-1.45, 13.6, 2.75], [1.45, 14.25, 3.3], GO)
+    B.cube("buckle_bar_bottom", BD, [-1.45, 11.95, 2.75], [1.45, 12.6, 3.3], GO)
+    B.cube("buckle_bar_L", BD, [0.85, 12.6, 2.75], [1.45, 13.6, 3.3], GO)
+    B.cube("buckle_bar_R", BD, [-1.45, 12.6, 2.75], [-0.85, 13.6, 3.3], GO)
+    B.cube("buckle_prong", BD, [-0.22, 12.5, 2.8], [0.22, 13.7, 3.12], GO)
+    B.cube("hip_pouch_L", BD, [2.3, 10.4, 2.45], [4.3, 12.8, 3.8], LE, origin=[3.3, 11.6, 3.1], rot=[0, 12.0, 0])
+    B.cube("pouch_flap_L", BD, [2.2, 11.95, 2.4], [4.4, 12.95, 3.95], LE, origin=[3.3, 11.6, 3.1], rot=[0, 12.0, 0])
+    B.cube("hip_pouch_R", BD, [-4.2, 10.8, 2.4], [-2.4, 13.0, 3.5], LE)
+    B.cube("pouch_flap_R", BD, [-4.25, 12.25, 2.37], [-2.3, 13.2, 3.57], LE)
+    B.cube("tabard_upper", BD, [-1.9, 9.6, 2.4], [1.9, 12.3, 2.82], CL)
+    B.cube("tabard_hem", BD, [-1.9, 7.2, 2.61], [1.9, 9.7, 2.61], CL, origin=[0, 9.6, 2.61], rot=[-6.0, 0, 0], cutout="z")
 
-    # Shadowed mannequin core (snug grounded arms!)
-    ab.add_cube("mannequin_head", "armorHead", [-3.6, 24.2, -3.6], [3.6, 31.4, 3.6], "mannequin", face_styles={"south": ("mannequin", "shadow_face")})
-    ab.add_cube("mannequin_torso", "armorBody", [-3.6, 12.2, -1.8], [3.6, 23.6, 1.8], "mannequin")
-    ab.add_cube("mannequin_arm_L", "armorLeftArm", [4.55, 12.4, -1.7], [8.05, 23.2, 1.7], "mannequin")
-    ab.add_cube("mannequin_arm_R", "armorRightArm", [-8.05, 12.4, -1.7], [-4.55, 23.2, 1.7], "mannequin")
-    ab.add_cube("mannequin_leg_L", "armorLeftLeg", [0.35, 0.6, -1.7], [3.85, 12.0, 1.7], "mannequin")
-    ab.add_cube("mannequin_leg_R", "armorRightLeg", [-3.85, 0.6, -1.7], [-0.35, 12.0, 1.7], "mannequin")
+    # ---- 3. multi-tier cloak (capelet + slab + tattered hem on one canvas) ----
+    B.cube("cloak_capelet", CK, [-4.9, 19.6, -4.7], [4.9, 23.9, -3.1], CL, origin=[0, 23.6, -3.0], rot=[6.0, 0, 0])
+    B.cube("cloak_main", CK, [-4.6, 8.6, -3.85], [4.6, 23.4, -3.15], CL, origin=[0, 23.6, -3.0], rot=[5.0, 0, 0],
+           canvas={"north": ("cloak", 0, False)})
+    B.cube("cloak_hem", CK, [-4.6, 3.6, -3.85], [4.6, 8.6, -3.85], CL, origin=[0, 23.6, -3.0], rot=[5.0, 0, 0],
+           cutout="z", canvas={"south": ("cloak", 28, True)})
 
-    # --- 1. Tapered Forest Ranger Cowl + Outward-Yawed Plume Socketed Inside Tarnished-Gold Clasp ---
-    ab.add_cube("hood_top", "armorHead", [-4.45, 31.4, -4.6], [4.45, 33.1, 5.75], "forest_cloth", origin=[0, 32.2, 0.5], rot=[9.0, 0, 0])
-    ab.add_cube("hood_peak", "armorHead", [-2.65, 32.6, -4.3], [2.65, 34.3, 5.45], "forest_cloth", origin=[0, 33.3, 0.5], rot=[11.0, 0, 0])
-    ab.add_cube("hood_leather_brim", "armorHead", [-4.4, 30.8, 4.9], [4.4, 31.7, 6.0], "boiled_leather", origin=[0, 31.2, 5.45], rot=[9.0, 0, 0])
-    ab.add_cube("hood_back", "armorHead", [-4.45, 24.0, -5.0], [4.45, 32.0, -3.4], "forest_cloth")
-    ab.add_cube("hood_tail_mid", "armorHead", [-2.85, 27.6, -7.2], [2.85, 31.2, -4.6], "forest_cloth", origin=[0, 29.4, -5.0], rot=[-20.0, 0, 0])
-    ab.add_cube("hood_tail_tip", "armorHead", [-1.6, 25.4, -8.5], [1.6, 28.0, -6.2], "forest_cloth", origin=[0, 27.6, -6.6], rot=[-32.0, 0, 0])
-    ab.add_cube("hood_side_L", "armorHead", [3.4, 24.2, -4.4], [4.7, 32.0, 5.0], "forest_cloth", origin=[4.05, 28.0, 0.2], rot=[0, 0, 5.0])
-    ab.add_cube("hood_side_R", "armorHead", [-4.7, 24.2, -4.4], [-3.4, 32.0, 5.0], "forest_cloth", origin=[-4.05, 28.0, 0.2], rot=[0, 0, -5.0])
-    ab.add_cube("hood_scarf_front", "armorHead", [-4.05, 23.85, 2.7], [4.05, 25.45, 4.45], "forest_cloth", origin=[0, 24.6, 3.6], rot=[-10.0, 0, 0], face_styles=hem_sides)
-    ab.add_cube("plume_clasp", "armorHead", [4.45, 29.4, 1.3], [5.35, 30.9, 2.7], "brass_trim")
-    ab.add_cube(
-        "hood_plume_cutout", "armorHead", [5.15, 29.8, -2.5], [5.15, 36.6, 2.4], "plume_teal",
-        origin=[5.15, 30.2, 1.9], rot=[0, -26.0, 0],
-        face_styles={"east": ("plume_teal", "cutout_plume")},
-        min_face_px={"east": (10, 14)}, cutout_axis="x",
-    )
+    # ---- 4. arms: asymmetric shoulders ----
+    A = "armorLeftArm"
+    B.cube("sleeve_L", A, [4.5, 17.4, -2.0], [8.2, 21.6, 2.0], CL)
+    B.cube("sleeve_roll_L", A, [4.3, 17.2, -2.2], [8.4, 18.3, 2.2], CL)
+    B.cube("pauldron_L_top", A, [4.9, 22.4, -2.75], [9.2, 24.3, 2.75], IR, origin=[6.0, 22.6, 0], rot=[0, 0, -16.0])
+    B.cube("pauldron_L_crest", A, [6.2, 24.0, -2.85], [7.2, 24.75, 2.85], GO, origin=[6.0, 22.6, 0], rot=[0, 0, -16.0])
+    B.cube("pauldron_L_lame1", A, [5.0, 20.9, -2.6], [9.5, 22.7, 2.6], IR, origin=[6.2, 22.2, 0], rot=[0, 0, -24.0])
+    B.cube("pauldron_L_lame2", A, [5.4, 19.4, -2.45], [9.6, 21.1, 2.45], IR, origin=[6.4, 20.8, 0], rot=[0, 0, -32.0])
+    B.cube("bracer_L", A, [4.4, 13.5, -2.15], [8.3, 17.7, 2.15], LE)
+    B.cube("glove_L", A, [4.5, 12.2, -1.95], [8.2, 13.6, 1.95], LE)
+    A = "armorRightArm"
+    B.cube("sleeve_R", A, [-8.2, 17.4, -2.0], [-4.5, 21.6, 2.0], CL)
+    B.cube("sleeve_roll_R", A, [-8.4, 17.2, -2.2], [-4.3, 18.3, 2.2], CL)
+    B.cube("pauldron_R_top", A, [-9.2, 22.2, -2.65], [-4.7, 24.1, 2.65], LE, origin=[-6.0, 22.4, 0], rot=[0, 0, 16.0])
+    B.cube("pauldron_R_mid", A, [-9.5, 20.5, -2.5], [-5.0, 22.4, 2.5], LE, origin=[-6.2, 21.8, 0], rot=[0, 0, 26.0])
+    B.cube("pauldron_R_strap", A, [-7.35, 21.9, -2.75], [-6.65, 24.25, 2.75], LE, origin=[-6.0, 22.4, 0], rot=[0, 0, 16.0])
+    B.cube("bracer_R", A, [-8.35, 13.5, -2.15], [-4.45, 17.6, 2.15], IR)
+    B.cube("bracer_R_cuff", A, [-8.55, 16.8, -2.35], [-4.25, 17.9, 2.35], IR)
+    B.cube("glove_R", A, [-8.2, 12.2, -1.95], [-4.5, 13.6, 1.95], LE)
 
-    # --- 2. 4-Side Tanned-Leather Cuirass, Hemmed Collar, Leaf Brooch, Hollow Buckle & Clean Pouches ---
-    cuirass_fs = {
-        "south": ("boiled_leather", "cuirass_front"),
-        "north": ("boiled_leather", "cuirass_side"),
-        "east": ("boiled_leather", "cuirass_side"),
-        "west": ("boiled_leather", "cuirass_side"),
-    }
-    ab.add_cube("cuirass_core", "armorBody", [-4.10, 13.0, -2.45], [4.10, 23.5, 2.55], "boiled_leather", face_styles=cuirass_fs)
-    ab.add_cube("mantle_collar", "armorBody", [-4.25, 21.8, -3.0], [4.25, 23.8, 3.1], "forest_cloth", face_styles=hem_sides)
-    ab.add_cube("collar_brooch", "armorBody", [-1.5, 22.1, 2.95], [1.5, 23.55, 3.75], "brass_trim", face_styles={"south": ("brass_trim", "brooch_leaf")})
-    ab.add_cube("ranger_belt", "armorBody", [-4.25, 12.1, -2.7], [4.25, 14.1, 2.8], "boiled_leather")
-    ab.add_cube("belt_buckle", "armorBody", [-1.35, 12.1, 2.65], [1.35, 14.1, 3.45], "brass_trim", face_styles={"south": ("brass_trim", "hollow_buckle")})
-    ab.add_cube("hip_pouch_front_L", "armorBody", [2.35, 10.6, 2.55], [4.25, 13.05, 3.85], "boiled_leather", origin=[3.3, 11.8, 3.1], rot=[0, 12.0, 0])
-    ab.add_cube("hip_pouch_front_R", "armorBody", [-4.15, 11.0, 2.45], [-2.4, 13.0, 3.55], "boiled_leather", origin=[-3.25, 12.0, 3.0], rot=[0, -10.0, 0])
-    ab.add_cube("tabard_upper", "armorBody", [-2.0, 10.2, 2.35], [2.0, 12.4, 2.92], "forest_cloth", origin=[0, 12.2, 2.6], rot=[-8.0, 0, 0])
-    ab.add_cube("tabard_lower", "armorBody", [-1.35, 8.6, 2.55], [1.35, 10.5, 3.08], "forest_cloth", origin=[0, 10.4, 2.8], rot=[-10.0, 0, 0], face_styles=hem_sides)
-
-    # --- 3. Seamless Shared-Canvas Swept Cloak (Exact Matched Width X=+-4.60 & U-Aligned Folds!) ---
-    cloak_w = int(round(9.2 * ab.ppu))    # 17 px
-    cloak_hu = int(round(9.4 * ab.ppu))   # 17 px
-    cloak_hl = int(round(8.6 * ab.ppu))   # 15 px
-    shared_cloak = build_shared_cloak_canvas(cloak_w, cloak_hu, cloak_hl, seed=4217)
-    ab.add_cube(
-        "cloak_upper", "rangerCloak", [-4.60, 14.0, -4.10], [4.60, 23.4, -2.95], "forest_cloth",
-        origin=[0, 23.4, -3.2], rot=[14.0, 0, 0],
-        face_styles={"north": ("forest_cloth", "cloak_upper_shared")},
-        cloak_canvas=shared_cloak, cloak_split=cloak_hu,
-    )
-    ab.add_cube(
-        "cloak_lower_cutout", "rangerCloak", [-4.60, 5.8, -6.28], [4.60, 14.4, -6.28], "forest_cloth",
-        origin=[0, 14.2, -6.28], rot=[15.0, 0, 0],
-        face_styles={"south": ("forest_cloth", "cloak_lower_shared")},
-        cutout_axis="z", cloak_canvas=shared_cloak, cloak_split=cloak_hu,
-    )
-
-    # --- 4. Snug Grounded Arms (0.40 BB Mechanical Seam!), Asymmetrical Pauldrons & Shaded Gloves ---
-    ab.add_cube("sleeve_L", "armorLeftArm", [4.50, 17.5, -2.0], [8.20, 21.6, 2.0], "forest_cloth", face_styles=hem_sides)
-    ab.add_cube("pauldron_L_upper", "armorLeftArm", [4.90, 21.3, -2.55], [9.50, 24.1, 2.55], "dark_iron", origin=[6.0, 22.4, 0], rot=[0, 0, -18.0])
-    ab.add_cube("pauldron_L_trim", "armorLeftArm", [5.30, 23.6, -2.65], [8.90, 24.45, 2.65], "brass_trim", origin=[6.0, 22.4, 0], rot=[0, 0, -18.0])
-    ab.add_cube("pauldron_L_lower", "armorLeftArm", [5.10, 19.1, -2.35], [9.00, 21.5, 2.35], "boiled_leather", origin=[6.0, 20.8, 0], rot=[0, 0, -12.0])
-    ab.add_cube("bracer_L", "armorLeftArm", [4.45, 13.5, -2.15], [8.35, 17.7, 2.15], "boiled_leather")
-    ab.add_cube("glove_L", "armorLeftArm", [4.50, 12.2, -1.95], [8.20, 13.6, 1.95], "dark_iron")
-
-    ab.add_cube("sleeve_R", "armorRightArm", [-8.20, 17.5, -2.0], [-4.50, 21.6, 2.0], "forest_cloth", face_styles=hem_sides)
-    ab.add_cube("pauldron_R_leather", "armorRightArm", [-9.20, 21.1, -2.45], [-4.90, 23.85, 2.45], "boiled_leather", origin=[-6.0, 22.2, 0], rot=[0, 0, 16.0])
-    ab.add_cube("bracer_R", "armorRightArm", [-8.35, 13.5, -2.15], [-4.45, 18.0, 2.15], "dark_iron")
-    ab.add_cube("glove_R", "armorRightArm", [-8.20, 12.2, -1.95], [-4.50, 13.6, 1.95], "boiled_leather")
-
-    # --- 5. Separated Legs (0.40 BB Centerline Daylight!) + Layered Tanned-Leather & Oiled-Iron Boots ---
-    for side, sgn, grp in (("L", 1.0, "armorLeftLeg"), ("R", -1.0, "armorRightLeg")):
-        x0, x1 = (0.20, 4.10) if sgn > 0 else (-4.10, -0.20)
-        ab.add_cube(f"thigh_wrap_{side}", grp, [x0, 8.3, -2.05], [x1, 12.0, 2.05], "forest_cloth")
-        ab.add_cube(f"knee_strap_{side}", grp, [x0 - 0.02, 6.8, -2.12], [x1 + 0.02, 8.1, 2.12], "boiled_leather")
-        ab.add_cube(f"kneepad_{side}", grp, [x0 + 0.25, 6.4, 1.8], [x1 - 0.25, 8.55, 2.65], "dark_iron", origin=[sgn * 2.15, 7.5, 2.2], rot=[-8.0, 0, 0])
-        ab.add_cube(f"boot_cuff_{side}", grp, [x0 - 0.02, 3.8, -2.25], [x1 + 0.02, 6.4, 2.25], "boiled_leather")
-        ab.add_cube(f"boot_sole_{side}", grp, [x0, 0.0, -2.25], [x1, 1.05, 3.15], "dark_iron")
-        ab.add_cube(f"boot_vamp_{side}", grp, [x0 + 0.05, 1.0, -2.15], [x1 - 0.05, 3.9, 2.9], "boiled_leather")
-        ab.add_cube(f"boot_toecap_{side}", grp, [x0 + 0.2, 0.95, 2.3], [x1 - 0.2, 2.45, 3.45], "dark_iron", origin=[sgn * 2.15, 1.7, 2.9], rot=[10.0, 0, 0])
+    # ---- 5. legs (0.40 BB daylight) + cuffed boots ----
+    for sd, s, grp in (("L", 1.0, "armorLeftLeg"), ("R", -1.0, "armorRightLeg")):
+        def X(a: float, b: float) -> tuple[float, float]:
+            return (min(s * a, s * b), max(s * a, s * b))
+        c = s * 2.15
+        x0, x1 = X(0.2, 4.1)
+        B.cube(f"thigh_wrap_{sd}", grp, [x0, 7.6, -2.05], [x1, 12.0, 2.05], CL)
+        x0, x1 = X(0.24, 4.14)
+        B.cube(f"knee_strap_{sd}", grp, [x0, 6.6, -2.12], [x1, 7.8, 2.12], LE)
+        x0, x1 = X(0.5, 3.8)
+        B.cube(f"kneepad_{sd}", grp, [x0, 6.2, 1.8], [x1, 8.8, 2.7], IR, origin=[c, 7.5, 2.25], rot=[-8.0, 0, 0])
+        x0, x1 = X(0.7, 3.6)
+        B.cube(f"kneepad_ridge_{sd}", grp, [x0, 8.4, 1.5], [x1, 9.3, 2.3], IR, origin=[c, 8.6, 2.0], rot=[28.0, 0, 0])
+        x0, x1 = X(0.22, 4.4)
+        B.cube(f"boot_cuff_{sd}", grp, [x0, 5.0, -2.45], [x1, 6.7, 2.45], LE)
+        x0, x1 = X(0.2, 4.1)
+        B.cube(f"boot_shaft_{sd}", grp, [x0, 1.05, -2.2], [x1, 5.4, 2.2], LE)
+        x0, x1 = X(0.25, 4.05)
+        B.cube(f"boot_vamp_{sd}", grp, [x0, 1.0, -2.15], [x1, 3.4, 3.0], LE)
+        x0, x1 = X(0.2, 4.1)
+        B.cube(f"boot_sole_{sd}", grp, [x0, 0.08, -2.3], [x1, 1.05, 3.2], IR)
+        x0, x1 = X(0.45, 3.85)
+        B.cube(f"boot_toecap_{sd}", grp, [x0, 1.02, 2.5], [x1, 2.5, 3.45], IR)
+        x0, x1 = X(0.6, 3.7)
+        B.cube(f"boot_heel_{sd}", grp, [x0, 0.0, -2.6], [x1, 1.5, -1.6], IR)
 
     animations = [
-        {
-            "uuid": uid("anim.idle"), "name": "idle", "loop": "loop", "length": 2.4,
-            "animators": {
-                g_cloak: {"name": "rangerCloak", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.2, 7.5, 0, 0), kf_rot(2.4, 0, 0, 0)]},
-                g_arm_l: {"name": "armorLeftArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 2), kf_rot(1.2, 4.0, 0, 4), kf_rot(2.4, 0, 0, 2)]},
-                g_arm_r: {"name": "armorRightArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, -2), kf_rot(1.2, -4.0, 0, -4), kf_rot(2.4, 0, 0, -2)]},
-            },
-        },
-        {
-            "uuid": uid("anim.clearance"), "name": "arm_clearance_test", "loop": "loop", "length": 2.0,
-            "animators": {
-                g_arm_l: {"name": "armorLeftArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.0, -72.0, 0, 24.0), kf_rot(2.0, 0, 0, 0)]},
-                g_arm_r: {"name": "armorRightArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.0, -72.0, 0, -24.0), kf_rot(2.0, 0, 0, 0)]},
-                g_leg_l: {"name": "armorLeftLeg", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.0, -28.0, 0, 0), kf_rot(2.0, 0, 0, 0)]},
-                g_leg_r: {"name": "armorRightLeg", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.0, 28.0, 0, 0), kf_rot(2.0, 0, 0, 0)]},
-            },
-        },
+        {"uuid": uid("anim.idle"), "name": "idle", "loop": "loop", "length": 2.4, "animators": {
+            g_cloak: {"name": "rangerCloak", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.2, 4.0, 0, 0), kf_rot(2.4, 0, 0, 0)]},
+            g_arm_l: {"name": "armorLeftArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 1.5), kf_rot(1.2, -3.0, 0, 3.5), kf_rot(2.4, 0, 0, 1.5)]},
+            g_arm_r: {"name": "armorRightArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, -1.5), kf_rot(1.2, 3.0, 0, -3.5), kf_rot(2.4, 0, 0, -1.5)]},
+        }},
+        {"uuid": uid("anim.clearance"), "name": "arm_clearance_test", "loop": "loop", "length": 2.0, "animators": {
+            g_arm_l: {"name": "armorLeftArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.0, 0, 0, 24.0), kf_rot(2.0, 0, 0, 0)]},
+            g_arm_r: {"name": "armorRightArm", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.0, 0, 0, -24.0), kf_rot(2.0, 0, 0, 0)]},
+        }},
     ]
 
     info = PngImagePlugin.PngInfo()
     info.add(b"sRGB", bytes([0]))
-    Image.fromarray(ab.atlas.albedo).save(tex_dir / "albedo.png", format="PNG", pnginfo=info, optimize=True)
-
+    Image.fromarray(B.atlas.img).save(out_dir / "Textures" / "albedo.png", format="PNG", pnginfo=info, optimize=True)
     doc = {
         "meta": {"format_version": "4.10", "model_format": "free", "box_uv": False},
-        "name": "warden_ranger_armor",
+        "name": ASSET,
         "resolution": {"width": 512, "height": 512},
-        "elements": ab.elements,
-        "groups": [ab.groups[n] for n in ab.group_order],
-        "outliner": ab.build_outliner(),
+        "elements": B.elements,
+        "groups": [B.groups[n] for n in B.order],
+        "outliner": B.outliner(),
         "textures": [{"name": "albedo.png", "id": "0", "uuid": uid("tex.albedo"), "path": "Textures/albedo.png"}],
         "animations": animations,
     }
-    bb_path = out_dir / "warden_ranger_armor.bbmodel"
-    bb_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"[warden_ranger_armor v4 De-AI] wrote {bb_path} (elements={len(ab.elements)}, groups={len(ab.group_order)}, 512x512)")
+    bb = out_dir / f"{ASSET}.bbmodel"
+    bb.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    missing = [k for k in list(CHARTS) + list(MIRROR) if k not in B.chart_hits]
+    if missing:
+        raise SystemExit(f"unused charts (typo?): {missing}")
+    edits = {k: v for k, v in B.cluster_edits.items() if v}
+    if edits:
+        print("cluster edits on charts:", edits)
+    if dump:
+        for n, fn, w, h, lam in B.face_log:
+            print(f"{n}.{fn} {w}x{h} lam={lam:+.2f}")
+    print(f"[{ASSET} v5] wrote {bb} (elements={len(B.elements)}, charts={len(B.chart_hits)}, atlas_rows_used={B.atlas.cy + B.atlas.row_h})")
+    return B
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", type=Path, required=True)
+    ap.add_argument("--dump-faces", action="store_true")
     args = ap.parse_args()
-    build_warden_ranger_armor(args.out_dir)
+    build(args.out_dir, dump=args.dump_faces)
 
+
+# CHARTS_BEGIN
+# ==================================================================================================
+# HAND-AUTHORED PIXEL CHARTS. One character per texel, rows top->bottom as seen facing the face.
+#   0-6 own ramp index | + / - one step lighter / darker than the quiet base | . keep base
+#   a-g gold  h-n iron  o-u leather  v-z linen  A-G cloth  H-N shadow  P-V teal | _ cut (alpha 0)
+# Key light is upper-front on the player's left: front faces lit from the viewer's upper right,
+# back faces from the viewer's upper left.
+# ==================================================================================================
+
+# ---- cowl -----------------------------------------------------------------------------------------
+# Crown seen from above (front edge at the bottom): stitched centre seam, creases fanning outward.
+CHARTS["hood_crown.up"] = """
+4444443555555
+4444443555555
+4334443555455
+4433443555445
+4443343555544
+4444333355555
+4444443555555
+3444443555455
+3344443555445
+4334443355544
+4433443555555
+4444443555555
+4444443555555
+"""
+CHARTS["hood_facet_front.up"] = """
+5555553555555
+5555553555554
+4555553555544
+4455553555444
+"""
+CHARTS["hood_ridge.up"] = """
+55544555
+55544555
+55544555
+55444555
+54445555
+55445555
+55544555
+55544455
+55544445
+55544555
+55544555
+44544555
+"""
+CHARTS["hood_peak_eave.up"] = """
+55544555
+44544555
+"""
+CHARTS["hood_peak_eave.south"] = """
+55555555
+33444433
+"""
+# Hood side seen from +X (face opening on the left): the drape falls from the crown at the back
+# toward the gathered throat at the front; two long folds, darker gathered hem bottom-right.
+CHARTS["hood_side_L.east"] = """
+5555555555444444
+5555555544444444
+5555554444443333
+5555444444333344
+5544444433334444
+4444443333444444
+4444333344455544
+4433334445554444
+3333444555444433
+4444455544443333
+4445554444333333
+4555444433333322
+4444443333332222
+"""
+MIRROR["hood_side_R.west"] = ("hood_side_L.east", -1)
+CHARTS["hood_back.north"] = """
+44444433333333333
+44444333333333332
+44443333343333322
+44433333443333322
+44333334433333222
+43333344333333222
+43333443333332222
+33334433333332222
+33344333333322222
+33443333333222222
+33433333332222222
+33333333322222222
+22333333222222111
+22223322222221111
+"""
+CHARTS["hood_tail_1.up"] = """
+5544455
+5554455
+4554445
+4455444
+4445544
+"""
+CHARTS["hood_tail_2.up"] = """
+45544
+44554
+44454
+34444
+33444
+"""
+CHARTS["hood_tail_3.up"] = """
+3443
+3443
+3343
+2333
+2333
+"""
+# Leather brow lip: lit upper bevel, irregular linen saddle stitch, shaded under-edge.
+CHARTS["hood_brow.south"] = """
+44455555555555444
+33344443333344433
+22233322222233322
+"""
+CHARTS["hood_cheek_L.south"] = """
+4554
+4554
+4544
+4443
+4443
+3443
+3443
+3433
+3333
+2222
+"""
+MIRROR["hood_cheek_R.south"] = ("hood_cheek_L.south", 0)
+# Ranger face scarf: lit folded top hem, two shallow U-sags across the muzzle.
+CHARTS["scarf_mask.south"] = """
+33333333344444
+22333333333333
+22223333332222
+11222222222211
+"""
+CHARTS["mannequin_head.south"] = """
+00000000000000
+00000000000000
+00000000000000
+00000000000000
+00000000000000
+00111111111100
+01111111111110
+11111111111111
+11112222221111
+11222222222211
+12222222222221
+12222222222221
+22222222222222
+22222222222222
+"""
+CHARTS["hood_neckwrap.south"] = """
+333444333344433
+223344422334442
+222233332233332
+"""
+# Notched teal plume, rachis rooted at bottom-left inside the gold clasp, tip sweeping back.
+CHARTS["hood_plume.east"] = """
+_________UU
+________UUT
+______UUQTT
+_____VUUQTS
+____VVUQTTS
+___UVVUQTT_
+___UVUQTT__
+__UUVUQTTT_
+__UVVQTTS__
+_UUVVQTSS__
+__UUQTSS___
+_UUUQTS____
+_UUQTT_____
+__UQT______
+__Q________
+__Q________
+"""
+
+# ---- cuirass, bandolier, collar, belt --------------------------------------------------------------
+# Moulded boiled-leather breast panel: twin pectoral plates split by a centre seam, two ab creases.
+CHARTS["cuirass_front.south"] = """
+44444244444
+44555245554
+45555245555
+44555244555
+44444244444
+33333233333
+22222222222
+34444344445
+34444344445
+33333333344
+34444344445
+34444344445
+33333333334
+34444344444
+34444344444
+33444344443
+22333333333
+"""
+CHARTS["cuirass_facet_L.south"] = """
+444
+455
+455
+444
+344
+333
+222
+344
+344
+333
+344
+344
+333
+344
+344
+333
+222
+"""
+MIRROR["cuirass_facet_R.south"] = ("cuirass_facet_L.south", 0)
+CHARTS["cuirass_core.east"] = """
+33444433
+33444433
+33311333
+33444433
+33311333
+33444433
+33311333
+33444433
+33311333
+33444433
+33311333
+33444433
+33311333
+33444433
+33311333
+22333322
+22222222
+"""
+MIRROR["cuirass_core.west"] = ("cuirass_core.east", 0)
+CHARTS["bandolier.south"] = """
+123
+123
+1w3
+1w3
+123
+123
+123
+1w3
+1w3
+123
+123
+1w3
+1w3
+123
+123
+123
+123
+"""
+CHARTS["bandolier_buckle.south"] = """
+6665
+6pp5
+4433
+"""
+CHARTS["mantle_collar.south"] = """
+4555444445554444
+4445555444455543
+3344455333444553
+3333344433334443
+"""
+CHARTS["scarf_tail.south"] = """
+455
+455
+445
+344
+344
+yy3
+yy3
+"""
+CHARTS["collar_brooch.south"] = """
+5666
+5aa4
+3aa4
+3322
+"""
+CHARTS["brooch_gem.south"] = """
+VV
+SS
+"""
+CHARTS["brooch_gem.up"] = """
+VV
+VV
+"""
+CHARTS["ranger_belt.south"] = """
+3333444444445544
+3ww33ww333ww3ww3
+2233333344333333
+2222333333333322
+"""
+CHARTS["buckle_bar_top.south"] = """
+666555
+554444
+"""
+CHARTS["buckle_bar_bottom.south"] = """
+554444
+443333
+"""
+CHARTS["hip_pouch_L.south"] = """
+4444
+4444
+3443
+3443
+2222
+"""
+CHARTS["pouch_flap_L.south"] = """
+4ff4
+4ee4
+"""
+CHARTS["hip_pouch_R.south"] = """
+444
+343
+343
+222
+"""
+CHARTS["pouch_flap_R.south"] = """
+4ff4
+4ee4
+"""
+# Tabard with an embroidered sage leaf; notched three-tongue cutout hem below it.
+CHARTS["tabard_upper.south"] = """
+4444444
+333FF33
+33FF333
+3EE3333
+3333333
+"""
+CHARTS["tabard_hem.south"] = """
+3344333
+3333333
+33_3_33
+33_3_33
+3__3__3
+"""
+
+# ---- cloak ------------------------------------------------------------------------------------------
+# One canvas for cloak_main.north (rows 0-27) and the cutout hem (rows 28-37), seen from behind.
+# Asymmetric wind-draped wool: sunlit upper-left shoulder fall, wide central fold sweeping diagonally
+# into the wind, cool-pine shadow valleys, and an organic 3-tongue weathered sage tattered hem.
+CANVAS["cloak"] = """
+44444334444433443
+44444334444433443
+44554324444432343
+44554324454432343
+44554324455432343
+34544323455432343
+34444323455432333
+34444323445432332
+34444223444432332
+33444223444432232
+33444222344432232
+33444222344432232
+23444212344432232
+23443212344432222
+23343212344422222
+22343212344421222
+22343211234421232
+22343211234421232
+22344211234421232
+22344211234421232
+22344211234421232
+12344211234421232
+12234211234421232
+12234211234421232
+12234211223421232
+12234211223421232
+12234211223421232
+12234211223421232
+12234211223421232
+12234211223421232
+12234211223421232
+122342__22342_232
+12234___2234___32
+12344___2244___33
+_2344___2344___44
+_444_____445_____
+_________555_____
+_________55______
+"""
+CHARTS["cloak_main.south"] = "\n".join(["-" * 17] * 28)
+CHARTS["cloak_capelet.north"] = """
+5555554444444444443
+5555444444444444433
+4544433444443344433
+4444334444433444333
+4443344444334443333
+4433444443344433332
+4433444443344433332
+3333333333333333222
+"""
+
+# ---- shoulders & arms ---------------------------------------------------------------------------------
+CHARTS["pauldron_L_top.south"] = """
+44455666
+33355533
+22355322
+11223311
+"""
+CHARTS["pauldron_L_top.east"] = """
+6665544444
+4455533333
+3334443222
+2222333111
+"""
+CHARTS["pauldron_L_lame1.south"] = """
+444555666
+333555333
+222333222
+"""
+CHARTS["pauldron_L_lame1.east"] = """
+5554444433
+3335533322
+2222332211
+"""
+CHARTS["pauldron_L_lame2.south"] = """
+44455566
+33355533
+22223322
+"""
+CHARTS["pauldron_L_lame2.east"] = """
+554444433
+334553322
+222233311
+"""
+# Back & top forged oiled-iron plates: readable diagonal specular slashes in Back (-Z) and Top-3/4!
+CHARTS["pauldron_L_top.north"] = """
+55544333
+44553322
+22444221
+11222211
+"""
+CHARTS["pauldron_L_lame1.north"] = """
+555444333
+335553322
+222332211
+"""
+CHARTS["pauldron_L_lame2.north"] = """
+55444333
+33555222
+22233211
+"""
+CHARTS["pauldron_L_top.up"] = """
+44433445
+44334455
+33344555
+33445544
+33455443
+34454433
+44554433
+45544332
+55443322
+44333222
+"""
+CHARTS["pauldron_L_crest.up"] = """
+56
+56
+66
+55
+45
+45
+55
+66
+55
+44
+33
+"""
+CHARTS["pauldron_R_top.south"] = """
+445555544
+444444443
+333344333
+111221111
+"""
+CHARTS["pauldron_R_mid.south"] = """
+344444443
+333444433
+223333322
+111112211
+"""
+MIRROR["pauldron_R_top.north"] = ("pauldron_R_top.south", -1)
+MIRROR["pauldron_R_mid.north"] = ("pauldron_R_mid.south", -1)
+CHARTS["pauldron_R_top.up"] = """
+445555555
+345555554
+344555554
+334554444
+333444444
+334444443
+344443333
+334444443
+333444433
+222333333
+"""
+CHARTS["pauldron_R_strap.up"] = """
+22
+22
+22
+ff
+ee
+22
+22
+22
+22
+22
+"""
+# Oiled-iron bracer: lit turned top edge, one forged diagonal glint, cold dark lower rim.
+CHARTS["bracer_R.south"] = """
+4455666
+3344555
+3335533
+2355333
+2553332
+2443322
+1222221
+1122211
+"""
+MIRROR["bracer_R.north"] = ("bracer_R.south", 0)
+CHARTS["bracer_L.east"] = """
+44555544
+2222ff22
+1111ee11
+34444443
+33444443
+22ff2222
+11ee1111
+33333333
+"""
+CHARTS["bracer_L.south"] = """
+4455544
+2233222
+1111111
+3444455
+3344444
+2222222
+1111222
+3333333
+"""
+MIRROR["bracer_L.north"] = ("bracer_L.south", -1)
+CHARTS["glove_L.south"] = """
+3344433
+2233322
+2222222
+"""
+MIRROR["glove_L.north"] = ("glove_L.south", -1)
+MIRROR["glove_R.south"] = ("glove_L.south", 0)
+MIRROR["glove_R.north"] = ("glove_L.south", -1)
+CHARTS["sleeve_L.east"] = """
+44554444
+45544433
+55444333
+44443344
+44433444
+43334443
+33344433
+33444333
+"""
+CHARTS["sleeve_L.south"] = """
+4445544
+4445444
+3444443
+3344433
+4334443
+4433444
+3443344
+3344333
+"""
+MIRROR["sleeve_R.south"] = ("sleeve_L.south", 0)
+
+# ---- legs & boots -------------------------------------------------------------------------------------
+CHARTS["thigh_wrap_L.south"] = """
+3444444
+3344444
+4333444
+4443334
+4444433
+3444443
+3334444
+4433333
+"""
+MIRROR["thigh_wrap_R.south"] = ("thigh_wrap_L.south", 0)
+CHARTS["thigh_wrap_L.east"] = """
+44444433
+34444443
+33444444
+43344444
+44334444
+44433444
+34443344
+33444334
+"""
+CHARTS["kneepad_L.south"] = """
+445566
+335544
+235544
+255333
+112211
+"""
+MIRROR["kneepad_R.south"] = ("kneepad_L.south", 0)
+CHARTS["boot_cuff_L.south"] = """
+45555544
+44444444
+222ww222
+"""
+MIRROR["boot_cuff_R.south"] = ("boot_cuff_L.south", 0)
+CHARTS["boot_cuff_L.east"] = """
+455555444
+444444433
+22ww222ww
+"""
+MIRROR["boot_cuff_R.west"] = ("boot_cuff_L.east", 0)
+MIRROR["boot_cuff_L.north"] = ("boot_cuff_L.south", -1)
+MIRROR["boot_cuff_R.north"] = ("boot_cuff_L.south", -1)
+CHARTS["boot_shaft_L.south"] = """
+3444443
+3344433
+3334333
+3333333
+3333333
+3333333
+3333333
+3333333
+"""
+MIRROR["boot_shaft_R.south"] = ("boot_shaft_L.south", 0)
+CHARTS["boot_shaft_L.north"] = """
+3332333
+3332333
+3332333
+3332333
+2221222
+2221222
+2221222
+2221222
+"""
+MIRROR["boot_shaft_R.north"] = ("boot_shaft_L.north", 0)
+CHARTS["boot_shaft_L.east"] = """
+44444333
+34444333
+33444332
+33443322
+33333222
+33333222
+22332222
+22222222
+"""
+MIRROR["boot_shaft_R.west"] = ("boot_shaft_L.east", 0)
+CHARTS["boot_vamp_L.east"] = """
+4444433332
+4444333322
+3344433222
+3333332221
+2222222111
+"""
+MIRROR["boot_vamp_R.west"] = ("boot_vamp_L.east", 0)
+CHARTS["boot_toecap_L.south"] = """
+445566
+335544
+112211
+"""
+MIRROR["boot_toecap_R.south"] = ("boot_toecap_L.south", 0)
+CHARTS["boot_toecap_L.up"] = """
+445566
+335544
+"""
+MIRROR["boot_toecap_R.up"] = ("boot_toecap_L.up", 0)
+# CHARTS_END
 
 if __name__ == "__main__":
     main()

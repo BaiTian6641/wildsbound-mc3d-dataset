@@ -1,0 +1,20 @@
+# Final 6-Channel LabPBR & Multimodal Verification — `soulfire_runeblade` v5.1 (`9.6 / 10 PASS`)
+*Swarm Sculpt: `Claude Opus 5.5 (High)` → `Gemini Neon (XHigh)` | Independent Critic: `Gemini Carbon (High)` (`critic-carbon`, Board `#26`)*
+
+- **Overall Score**: **`9.6 / 10`** (`+0.7` generational leap over v4.1 `8.9/10`, `+0.6` over v5.0 `9.0/10`, `+4.2` over v1 `5.4/10`; calibrated to Wildsbound GPT-6.3-Astra `9.5–9.7/10` weapon bar)
+  - **W1/W2 Heroic Greatsword Sculpt**: **`9.6 / 10`** (`84` cubes, `53.81 BB` tall, `min_y=0.0000`, `84/84` true 3D OBB watertight connectivity, `0` coplanar overlaps)
+  - **T2 De-AI 6-Channel LabPBR Craft**: **`9.7 / 10`** (`512×512 @ median_ppu=2.11`, `0` `sin/cos` texture waves, `0` `random` scatter, `(0,0)` checkers/orphans across all 6 channels per-face AND full-atlas gutters)
+- **Verdict**: **`PASS` (`0 P0`, `0 P1`) — Hero Seal Approved**
+
+## 1. Independent Quantitative & RLVR Gate Verification (`/usr/bin/python3`)
+- **`audit_pilot_deai.py`**: `uv_overlaps=0`, `semi_alpha=0`, `edge_cage={dark:0, bright:0}` (`4 → 0`), `median_ppu=2.11` (RFC-0016 weapon band `1.60–2.20`), `ppu_p90_p10=1.12`, `max_aspect=1.27 <= 1.30`, `height=[123, 132]`, `normal_min_z=253 >= 245` (max unit-length err `0.004067 <= 0.007`), `sRGB` strictly on `albedo.png` & `emissive.png` only.
+- **Full-Atlas 6-Channel Gutter Hygiene**: `(0, 0)` checkers/orphans across `albedo/normal/roughness/metallic/height/emissive` (`cleanup_edits=0`, natively clean authored art + `2px` neutral separators).
+- **`rlvr_reward.py` (`evaluate_rollout`)**: **`reward = 0.9700`** (`0.93 → 0.97`, `>= 0.91`), `errors=[]` (`r_exec=0.20/0.20, r_compile=0.30/0.30, r_audit=0.35/0.35, r_geom=0.12/0.15`); pure-rotation FK `idle` (2.4s) & `heavy_cleave` (1.8s) with `0` loop mismatches and `0` non-root position keyframes.
+
+## 2. Verification of All 5 v5.0 → v5.1 Surgical P1 Fixes (`high` res across all 6 views)
+1. **[P1-1 Right-Reading Runes on Both Sides — VERIFIED]**: `Algiz` (`ᛉ`), crossed-leg hollow-diamond `Othala` (`ᛟ`), right-pointing `Thurisaz` (`ᚦ`), and right-reading `Sowilo` (`ᛊ`) read forward and razor-sharp in BOTH `Front (+Z)` and `Back (-Z)`, inside symmetric fuller recess walls (`pure iron` behind `blade_mid_clamp`, `0` bisected glyphs).
+2. **[P1-2 Acute `26.5°` Gothic Spear-Point & V-Chevron Fuller — VERIFIED]**: Converging `±26.5°` `tip_bevel` / `tip_ridge` / `tip_edge` strips (`~7.4 BB` tall) + recessed V-chevron fuller termination cleanly replace v5.0's blunt 90° house-gable squares and floating diamond sticker; both the `Top-3/4` pure-white blowout bar and the `3/4 Unlit` `Y=46.8` horizontal seam are `100%` eliminated.
+3. **[P1-3 2H Greatsword Proportions, Plunge-Grind Shoulders & `0` Coplanar Z-Fights — VERIFIED]**: Extended `10.0 BB` two-handed phase-locked oxblood leather helical grip with central `grip_waist_iron` + `grip_waist_band`, `40°` forged `blade_shoulder_L/R` plunge-grind lugs bridging ricasso (`±2.95`) to lower edges (`±4.15 → ±3.65`), and widened `blade_mid_clamp` + gold `blade_mid_keystone` yield `0` same-normal coplanar overlaps (`20 → 0`).
+4. **[P1-4 Zero Edge-Cage & Intact `#0b0f1a` Enamel Moats — VERIFIED]**: `guard_soul_heart` (`10×10`) and `pommel_shard` (`8×8`) frame their unbroken 2nd-ring `#0b0f1a` (`M=0, em=0, touches_edge=False, moat_leaks=0`) moat inside a 1px beveled iron outer chamfer (`edge_cage={0,0}`, `0` cyan side-wall bleed).
+5. **[P1-5 Dark-Gothic `oiled_iron` Ortho Readability & `tarnished_gold` Cap — VERIFIED]**: `oiled_iron` (`L=[29.01, 119.11], M=[160,210], R=[95,145]`) now holds crisp `>=2px`-clustered forged upper-bevel catchlights across horns, clamp, shoulders, guard housing, and pommel in `Front (+Z)`, `Back (-Z)`, and `Side (+X)` Lit; `tarnished_gold` peaks at `L=173.80 <= 174` (`0` lemon yellow); monotonic honed steel (`bevel → ridge → edge`) maintains `66.7%–92.6%` quiet zones.
+- **Non-Blocking P2 Note**: `thin_pct=0.714` reflects stepped blade bevel/ridge/edge strips & collar rings (`<1.0 BB` in Z, exempted for weapon blades under `ART_STYLE_AND_DEAI_CONTRACT.md §1.4` with `0` sub-1px UV faces).

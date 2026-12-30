@@ -15,7 +15,7 @@
     "small_monsters/baunos"
   ],
   "unique_images_kept": 1252,
-  "images_total_mb": 377.35,
+  "images_total_mb": 377.41,
   "images_pruned": 0,
   "track_summary": {
     "track_a": 117,
@@ -53,10 +53,10 @@
   },
   "rejected_counts": {},
   "approx_tokens_p50_p90_p99_max": [
-    2451,
+    2438,
     5896,
-    10001,
-    12596
+    11210,
+    14847
   ],
   "security_leaks_found": 0
 }

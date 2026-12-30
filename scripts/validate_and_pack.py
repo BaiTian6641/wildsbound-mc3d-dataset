@@ -59,7 +59,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out-dir", type=Path, required=True)
     ap.add_argument("--val-ratio", type=float, default=0.10)
-    ap.add_argument("--max-tokens", type=int, default=14336)
+    ap.add_argument("--max-tokens", type=int, default=16384)
     ap.add_argument("--seed", type=int, default=20261230)
     ap.add_argument("--pack-tar", action="store_true")
     args = ap.parse_args()

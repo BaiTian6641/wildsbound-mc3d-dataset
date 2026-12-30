@@ -24,6 +24,7 @@ wildsbound-mc3d-dataset/
 │   ├── generate_synthetic_defects.py   # Track D v2: 12 类工程+MC 审美故障多模态对照
 │   ├── dump_blockbench_mcp.py          # Track E: Blockbench MCP 交互式工具调用轨迹
 │   ├── build_track_f_pilot.py          # Track F: 原创 MC Dungeons × Cobblemon 资产打包
+│   ├── capture_opus_swarm_logs.py      # Swarm 多智能体完整轨迹快照（写入 gitignored raw_dumps）
 │   ├── build_rlvr_prompts.py           # 60 条双模式 RLVR 任务 + 10 题冻结盲考卷
 │   ├── validate_and_pack.py            # 泄漏/版权/eval(load 零容忍校验与切分打包
 │   └── scrubber.py                     # 路径/IP/密钥脱敏与版权图过滤
@@ -54,6 +55,13 @@ wildsbound-mc3d-dataset/
 - **执行接口双轨**：主力为无外部依赖单文件 Python `.bbmodel` + 贴图脚本与最小 diff（100% 清除 Codex `eval(load(...))` JS 壳），叠加 ~15% Blockbench MCP 交互式工具调用轨迹（Track E）。
 - **贴图双模式**：同步覆盖 MC Dungeons / Cobblemon 原版单张手绘 `albedo_only`（`512×512` 7 阶色相偏移 + 模型空间连续宏观光影 + 二值硬透明薄片）与 `labpbr_6ch`（全 6 通道 0 棋盘 0 孤点、`height ∈ [118, 136]`、`normal_min_z >= 245`、1px 非金属黑釉凹槽隔离发光）。
 - **安全与版权门禁**：自动拦截外部参考目录与对比板，脱敏用户名/路径/IP/密钥，`validate_and_pack.py` 检出任意 1 条密钥泄漏或 `eval(load(` 残壳即中止。
+- **v5 5/5 Pilot 英雄标杆封版（Track F，20/20 全过）**：全部 5 件原创标杆资产已通过独立双视觉总监审校与确定性门禁（零 `sin/cos` 贴图波纹、零 `random` 散点、手绘色号矩阵 `PAINT` + 复合斜面 `slope()` 雕塑，**均分 `9.58 / 10`**）：
+  - `ember_kitsune`（`albedo_only`）：**`9.6 / 10 PASS`**
+  - `moss_rune_golem`（`labpbr_6ch`）：**`9.6 / 10 PASS`**
+  - `warden_ranger_armor`（`albedo_only`）：**`9.5 / 10 PASS`**
+  - `soulfire_runeblade`（`labpbr_6ch`）：**`9.6 / 10 PASS`**
+  - `gilded_dungeon_chest`（`albedo_only`）：**`9.6 / 10 PASS`**
+- **当前打包总量（`data/dataset_report.json`）**：**`818` 条纯净样本**（`751` train / `67` val，`706` 多模态 / `112` 纯文本，覆盖 `75` 件资产、`1,252` 张去重 PNG，最大估算长度 `14,847` tokens，**`0` 拒收 / `0` 泄漏**）。
 
 ---
 
@@ -77,7 +85,7 @@ wildsbound-mc3d-dataset/
   --lora-r 64 \
   --lora-alpha 128 \
   --grad-accum 16 \
-  --max-seq-len 14336
+  --max-seq-len 16384
 ```
 > 96 GB 显存下默认开启可训练 Multimodal Projector（`--train-projector`，关闭可传 `--no-train-projector`），如需导出合并后的完整 BF16 权重用于后续重编 `.basalt` 可追加 `--save-merged-bf16`。
 

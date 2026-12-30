@@ -6,7 +6,7 @@ v2.0 Frozen Configuration (max 3D capability toward GPT-6.3-Astra):
   - Precision: Native BF16 (no 4-bit QLoRA quantization noise on 96GB VRAM)
   - Trainable modules: Frozen 50-layer Vision Tower + trainable Multimodal Projector
     + all Language Backbone linear layers (LoRA r=64, lora_alpha=128, lr=3e-5, 3 epochs)
-  - Sequence length: 14,336 (zero truncation across all 6 tracks)
+  - Sequence length: 16,384 (zero truncation across all 6 tracks, max ~14,847 est tokens)
   - Exports BOTH PEFT adapter (`final_adapter/`) AND optional merged BF16 (`merged_bf16/`)
     ready for `.basalt` re-quantization or downstream DFlash-2 re-tuning.
 """
@@ -85,7 +85,7 @@ def _normalize_messages_for_processor(messages: list[dict[str, Any]]) -> list[di
 class AssistantOnlyMultimodalCollator:
     """Tokenize multimodal chats and mask non-assistant + padding + image tokens to -100."""
 
-    def __init__(self, processor: Any, data_root: Path, max_seq_len: int = 14336) -> None:
+    def __init__(self, processor: Any, data_root: Path, max_seq_len: int = 16384) -> None:
         self.processor = processor
         self.tokenizer = processor.tokenizer if hasattr(processor, "tokenizer") else processor
         self.data_root = data_root
@@ -196,7 +196,7 @@ def main() -> None:
     ap.add_argument("--model-repo", type=str, default=DEFAULT_BASE_REPO)
     ap.add_argument("--subfolder", type=str, default=DEFAULT_SUBFOLDER)
     ap.add_argument("--model-cache", type=Path, default=Path("/content/hf_models"))
-    ap.add_argument("--max-seq-len", type=int, default=14336)
+    ap.add_argument("--max-seq-len", type=int, default=16384)
     ap.add_argument("--epochs", type=float, default=3.0)
     ap.add_argument("--lr", type=float, default=3e-5)
     ap.add_argument("--lora-r", type=int, default=64)

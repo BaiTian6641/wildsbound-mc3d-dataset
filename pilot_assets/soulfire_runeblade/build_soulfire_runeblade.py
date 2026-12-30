@@ -1,23 +1,29 @@
 #!/usr/bin/env python3
-"""Standalone generator for Pilot #4 (v4 Art-First De-AI): `soulfire_runeblade` (MC Dungeons Hero Weapon).
+"""Standalone generator for Pilot #4 v5.1: `soulfire_runeblade` (MC Dungeons heroic greatsword, labpbr_6ch).
 
-v4 Art-First De-AI Overhaul (frozen 8.2/10 51 BB spear-point silhouette + authentic deai_mc_tex LabPBR):
-  - 512x512 atlas at ppu=2.10 px/BB (RFC-0016 hero weapon focal band 1.60-2.20 px/BB; blade fuller
-    naturally 10x48 px for hand-carved angular gothic rune glyphs; eliminates v2's 83% <4px starvation!).
-  - Authentic 7-chip hue-shifted Wildsbound `deai_mc_tex.py` recipes:
-    * `honed_blade`: calm cool forged-steel body (>=60% quiet zone) with cold diagonal specular slash
-      and gleaming sharp highlight strictly on the OUTERMOST cutting edge + world-symmetric diamond tip!
-    * `oiled_iron`: dark heavy gothic iron (`#121319..#6d788c`, L=19..117, R=95..145, M=160..210)
-      with turned lit bevel glints & ZERO punch-card roughness rivets!
-    * `tarnished_gold`: antique bronze-gold (`#2b1f14..#b5894b`, peak #d4aa63, <=5% area, ZERO #FBE08C
-      lemon yellow!).
-    * `oxblood_leather`: 7-chip gothic oxblood leather grip with continuous helical wrap creases around
-      the oval circumference (ZERO `((y+x)//2)%3` barber-pole modulo stripes!).
-    * `soulfire_cyan`: 5 hand-authored angular gothic rune bitmaps (no straight 2px LED dashes!) &
-      faceted diamond gems strictly wrapped in a 1px non-metallic black enamel moat (`#0b0f1a`, M=0,
-      height=123, emissive=0), with ALL gem/fuller side walls housed in solid `oiled_iron` (0 cyan bleed!).
-  - Per-island `cluster_tile(codes, hi)` + `cluster_tile(hi, hi)` + `tile_normals(hi)` + sRGB PNG tags
-    guarantees 0 checkers & 0 orphans across ALL 6 channels (fixes v2's 322 normal orphans & 0.0383 error!).
+v5.1 Hero re-sculpt + hand-authored indexed LabPBR (zero sin/cos waves, zero random stamps):
+  Geometry (~53.8 BB, grounded min_y = 0, zero coplanar Z-fights):
+    - Inverted stepped-trapezoid gothic counterweight pommel with sculpted side lugs and an 8x8
+      gold-framed recessed soul shard (outer iron chamfer + inset 1px black enamel moat -> edge_cage=0).
+    - Lengthened 2H phase-locked double-helix oxblood leather grip (10.0 BB) with sculpted central
+      iron/antique-gold waist ring and upper/lower ferrules.
+    - Sculpted gothic crossguard: iron hub with stepped upper/lower brows & flanges, recessed 10x10
+      45-deg soulfire heart crystal inside a solid dark-iron housing ring over a stepped tarnished-gold
+      bezel, multi-segment sweeping horns with paired antique-gold collars, and drooping langet spurs.
+    - Stepped ricasso (gold collar -> iron core with engraved gold lozenge -> raised cheeks) bridged to
+      the lower blade by 40-deg forged-iron plunge-grind `blade_shoulder_L/R` lugs (zero 90-deg overhang).
+    - True stepped diamond cross-section blade (lower +-4.15 -> upper +-3.65, distal Z taper) with deep
+      recessed fuller floor (Z=+-0.40) framing 4 unclipped right-reading carved runes on BOTH front and
+      back, pure dark iron behind the beveled `blade_mid_clamp` (+ rim, keystone, and gothic spurs).
+    - True acute 26.5-deg gothic greatsword point (~7.4 BB tall): symmetric L/R angled bevel, ridge, and
+      cutting-edge strips converging cleanly with mathematical zero-overhang flush tip caps and a crisp
+      recessed V-chevron fuller termination above Algiz (zero floating stickers, zero white sidewall blowout).
+  Textures (512x512, 6 channels):
+    - Every pixel is a (material, tone) index; all 6 channels derive strictly via lookup tables.
+    - Hand-authored pixel-art matrices on hero faces (fuller rune plate, 10x10 heart crystal, 8x8 pommel
+      shard, 12x7 ricasso lozenge); crisp forged upper-bevel catchlights on oiled_iron for full ortho Lit
+      readability across Front/Back/Side; monotonic steel tiers + world-space reflection slashes.
+    - 0 checkers, 0 orphans across ALL 6 channels both per-face AND whole-atlas gutters, edge_cage={0,0}.
 """
 
 from __future__ import annotations
@@ -25,9 +31,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import random
 import uuid
-import zlib
 from pathlib import Path
 from typing import Any
 
@@ -41,96 +45,83 @@ def r4(v: float) -> float:
 
 
 def uid(s: str) -> str:
-    return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"mc3d.soulfire_runeblade.v4.{s}"))
+    return str(uuid.uuid5(uuid.NAMESPACE_DNS, "mc3d.soulfire_runeblade.v51." + s))
 
 
-def parse_palette(hex_str: str) -> np.ndarray:
+def pal(hex_str: str) -> np.ndarray:
     return np.array([tuple(bytes.fromhex(c)) for c in hex_str.split()], dtype=np.uint8)
 
 
-# Exact 7-chip hue-shifted Wildsbound De-AI Recipes
-RECIPES = {
-    "honed_blade": {
-        "palette": parse_palette("352c49 414060 607292 869eb9 a9c8db cde8f0 dff1ff 996c73"),
-        "rough": (62, 96), "metal": (210, 239),
-    },
-    "oiled_iron": {
-        "palette": parse_palette("121319 1a1d26 242936 313847 414a5c 545f73 6d788c 3b302a"),
-        "rough": (95, 145), "metal": (160, 210),
-    },
-    "tarnished_gold": {
-        "palette": parse_palette("2b1f14 402e1c 594025 75542f 946d3b b5894b d4aa63 4a301e"),
-        "rough": (82, 130), "metal": (180, 228),
-    },
-    "oxblood_leather": {
-        "palette": parse_palette("1e0d14 2c131c 3c1b23 4f252b 643134 7a4140 915550"),
-        "rough": (205, 239), "metal": (0, 0),
-    },
-    "soulfire_cyan": {
-        "palette": parse_palette("0b0f1a 103b66 186aa8 26a0db 56ccf2 9ce8ff d6f8ff"),
-        "rough": (74, 114), "metal": (0, 0),
-    },
+# ---------------------------------------------------------------------------------------------
+# Material index model: key = MAT * 8 + tone. All 6 channels are exact LUTs of the key.
+# ---------------------------------------------------------------------------------------------
+MATS = ("iron", "gold", "steel", "leather", "rune", "heart", "enamel")
+MI = {m: i for i, m in enumerate(MATS)}
+
+PALETTES = {
+    "iron": pal("121319 1a1d26 242936 313847 414a5c 545f73 6d788c 3b302a"),
+    "gold": pal("2b1f14 402e1c 594025 75542f 946d3b b5894b d4aa63 4a301e"),
+    "steel": pal("352c49 414060 607292 869eb9 a9c8db cde8f0 dff1ff 996c73"),
+    "leather": pal("1e0d14 2c131c 3c1b23 4f252b 643134 7a4140 915550 2a1a1e"),
+    "rune": pal("0b0f1a 103b66 186aa8 26a0db 56ccf2 9ce8ff d6f8ff 103b66"),
+    "heart": pal("0b0f1a 103b66 186aa8 26a0db 56ccf2 9ce8ff d6f8ff 103b66"),
+    "enamel": pal("0b0f1a 0b0f1a 0b0f1a 0b0f1a 0b0f1a 0b0f1a 0b0f1a 0b0f1a"),
+}
+EMIT = {
+    # Secondary carved runes stay restrained; the 45-deg crossguard heart crystal is the hero focal light.
+    "rune": {2: (10, 56, 108), 3: (16, 95, 165), 4: (26, 125, 188), 5: (52, 168, 218)},
+    "heart": {1: (8, 36, 70), 2: (14, 70, 125), 3: (28, 125, 190), 4: (60, 175, 235), 5: (122, 218, 250), 6: (192, 242, 255)},
 }
 
-LIGHT = {"up": 0.80, "south": 0.15, "west": -0.22, "east": -0.45, "north": -0.68, "down": -1.05}
+
+def surface(mat: str, t: int) -> tuple[int, int, int]:
+    """(roughness, metallic, height) for a material tone. Higher tone = raised & better burnished."""
+    if mat == "iron":
+        # Stays strictly inside Wildsbound oiled_iron spec: R 95..145, M 160..210, H 124..131.
+        rough = max(95, 145 - 8 * t)
+        metal = min(210, 160 + 8 * t)
+        return rough, metal, 124 + min(t, 6)
+    if mat == "gold":
+        return 128 - 6 * t, 182 + 6 * t, 126 + min(t, 6)
+    if mat == "steel":
+        return 98 - 5 * t, 212 + 4 * t, 125 + min(t, 6)
+    if mat == "leather":
+        return 238 - 4 * t, 0, 122 + min(t, 6)
+    if mat == "rune":
+        return 74, 0, 127 if t >= 5 else 126
+    if mat == "heart":
+        return 112 - 7 * t, 0, 124 + min(t, 6)
+    return 175, 0, 123  # non-metallic recessed black enamel moat (M=0, em=0)
+
+
+NK = len(MATS) * 8
+LUT_ALB = np.zeros((NK, 3), np.uint8)
+LUT_R = np.zeros(NK, np.uint8)
+LUT_M = np.zeros(NK, np.uint8)
+LUT_H = np.zeros(NK, np.uint8)
+LUT_E = np.zeros((NK, 3), np.uint8)
+for _m in MATS:
+    for _t in range(8):
+        _k = MI[_m] * 8 + _t
+        LUT_ALB[_k] = PALETTES[_m][_t]
+        LUT_R[_k], LUT_M[_k], LUT_H[_k] = surface(_m, _t)
+        LUT_E[_k] = EMIT.get(_m, {}).get(_t, (0, 0, 0))
+
+
+def K(mat: str, tone: Any) -> Any:
+    return MI[mat] * 8 + tone
+
+
+FACE_LIGHT = {"up": 0.45, "south": 0.15, "north": 0.15, "west": 0.05, "east": 0.05, "down": -0.65}
 
 FACE_QUADS = {
     "south": ((0, 1, 1), (1, 1, 1), (1, 0, 1), (0, 0, 1)),
     "north": ((1, 1, 0), (0, 1, 0), (0, 0, 0), (1, 0, 0)),
-    "east":  ((1, 1, 1), (1, 1, 0), (1, 0, 0), (1, 0, 1)),
-    "west":  ((0, 1, 0), (0, 1, 1), (0, 0, 1), (0, 0, 0)),
-    "up":    ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
-    "down":  ((0, 0, 1), (1, 0, 1), (1, 0, 0), (0, 0, 0)),
+    "east": ((1, 1, 1), (1, 1, 0), (1, 0, 0), (1, 0, 1)),
+    "west": ((0, 1, 0), (0, 1, 1), (0, 0, 1), (0, 0, 0)),
+    "up": ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
+    "down": ((0, 0, 1), (1, 0, 1), (1, 0, 0), (0, 0, 0)),
 }
-
-# Hand-authored 6x7 angular carved gothic rune bitmaps (connected >=2px strokes, ZERO straight LED bars!)
-GOTHIC_RUNES = [
-    (  # Runic Algiz / Crown Fork
-        "##..##",
-        "##..##",
-        ".####.",
-        "..##..",
-        "..##..",
-        ".####.",
-        "..##..",
-    ),
-    (  # Runic Othala / Diamond Hook
-        "..##..",
-        ".####.",
-        "##..##",
-        ".####.",
-        "..##..",
-        ".##.##",
-        "##..##",
-    ),
-    (  # Runic Thurisaz / Gothic Thorn
-        ".##...",
-        ".####.",
-        ".##.##",
-        ".####.",
-        ".##...",
-        ".##...",
-        ".##...",
-    ),
-    (  # Runic Sowilo / Lightning S-Glyph
-        ".####.",
-        "##....",
-        ".####.",
-        "...##.",
-        ".####.",
-        "....##",
-        ".####.",
-    ),
-    (  # Runic Dagaz / Hourglass Sigil
-        "##..##",
-        "######",
-        ".####.",
-        "..##..",
-        ".####.",
-        "######",
-        "##..##",
-    ),
-]
 
 
 def euler_zyx_mat(rot: list[float]) -> np.ndarray:
@@ -141,13 +132,11 @@ def euler_zyx_mat(rot: list[float]) -> np.ndarray:
     return np.array([
         [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
         [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
-        [-sy,     cy * sx,                cy * cx],
+        [-sy, cy * sx, cy * cx],
     ], dtype=np.float64)
 
 
-def project_face_world(
-    frm: list[float], to: list[float], orig: list[float], rot: list[float], face_name: str, w: int, h: int
-) -> tuple[np.ndarray, np.ndarray]:
+def project_face_world(frm, to, orig, rot, face_name, w, h) -> np.ndarray:
     M = euler_zyx_mat(rot)
     o = np.array(orig, dtype=np.float64)
 
@@ -155,17 +144,16 @@ def project_face_world(
         p = np.array([frm[0] if ix == 0 else to[0], frm[1] if iy == 0 else to[1], frm[2] if iz == 0 else to[2]], dtype=np.float64)
         return M @ (p - o) + o
 
-    c0, c1, c2, c3 = [corner(*k) for k in FACE_QUADS[face_name]]
+    c0, c1, _c2, c3 = [corner(*k) for k in FACE_QUADS[face_name]]
     du, dv = c1 - c0, c3 - c0
-    n = np.cross(dv, du)
-    nl = float(np.linalg.norm(n))
-    n = n / nl if nl > 1e-8 else np.array([0.0, 1.0, 0.0])
     u = (np.arange(w, dtype=np.float64) + 0.5) / w
     v = (np.arange(h, dtype=np.float64) + 0.5) / h
-    pts = c0[None, None, :] + u[None, :, None] * du[None, None, :] + v[:, None, None] * dv[None, None, :]
-    return pts, n
+    return c0[None, None, :] + u[None, :, None] * du[None, None, :] + v[:, None, None] * dv[None, None, :]
 
 
+# ---------------------------------------------------------------------------------------------
+# Pixel hygiene (identical definitions to deai_mc_tex.py / audit_pilot_deai.py)
+# ---------------------------------------------------------------------------------------------
 def _rgb_key(c: np.ndarray) -> np.ndarray:
     a = c.astype(np.int32)
     return (a[..., 0] << 16) | (a[..., 1] << 8) | a[..., 2]
@@ -207,49 +195,40 @@ def _neighbors(y: int, x: int, h: int, w: int) -> list[tuple[int, int]]:
     return [(j, i) for j, i in ((y, x - 1), (y, x + 1), (y - 1, x), (y + 1, x)) if 0 <= i < w and 0 <= j < h]
 
 
-def cluster_tile(codes: np.ndarray, height: np.ndarray) -> None:
-    h, w = codes.shape
-    for _ in range(28):
-        chk = _checker(codes)
-        lone = _singles(codes)
-        if not chk.any() and not lone.any():
-            return
-        for y, x in zip(*np.nonzero(chk)):
-            codes[y, x], height[y, x] = codes[y, x + 1], height[y, x + 1]
-        for y, x in zip(*np.nonzero(lone)):
-            opts = _neighbors(y, x, h, w)
-            j, i = min(opts, key=lambda p: abs(int(codes[p]) - int(codes[y, x])))
-            codes[y, x], height[y, x] = codes[j, i], height[j, i]
+def _defects(keys: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    chk = np.zeros((max(0, keys.shape[0] - 1), max(0, keys.shape[1] - 1)), bool)
+    lone = _singles(_rgb_key(LUT_ALB[keys]))
+    for arr in (_rgb_key(LUT_ALB[keys]), LUT_R[keys], LUT_M[keys], LUT_H[keys], _rgb_key(LUT_E[keys])):
+        chk |= _checker(arr)
+    for arr in (LUT_R[keys], LUT_M[keys], LUT_H[keys], LUT_E[keys]):
+        lone |= _isolated(arr)
+    return chk, lone
 
 
-def cluster_rgba_sync(a: np.ndarray, r: np.ndarray, m: np.ndarray, hi: np.ndarray, e: np.ndarray) -> None:
-    """Sync-clean all channels after stamping carved runes + 1px black enamel moat."""
-    h, w = hi.shape
+def clean_keys(keys: np.ndarray, label: str) -> int:
+    h, w = keys.shape
+    edits = 0
     if h < 2 or w < 2:
-        return
-    for _ in range(28):
-        ka = _rgb_key(a[:, :, :3])
-        ke = _rgb_key(e)
-        chk = _checker(ka) | _checker(ke) | _checker(r)
-        lone = _singles(ka) | _isolated(e, 12) | _isolated(r, 12)
+        return 0
+    for _ in range(40):
+        chk, lone = _defects(keys)
         if not chk.any() and not lone.any():
-            break
+            return edits
         for y, x in zip(*np.nonzero(chk)):
-            for arr in (a, r, m, hi, e):
-                arr[y, x] = arr[y, x + 1]
-        ka = _rgb_key(a[:, :, :3])
-        ke = _rgb_key(e)
-        lone = _singles(ka) | _isolated(e, 12) | _isolated(r, 12)
+            keys[y, x] = keys[y, x + 1]
+            edits += 1
+        _, lone = _defects(keys)
         for y, x in zip(*np.nonzero(lone)):
+            cur = int(keys[y, x])
             opts = _neighbors(y, x, h, w)
-            cur = a[y, x, :3].astype(int)
-            j, i = min(opts, key=lambda p: int(np.abs(a[p[0], p[1], :3].astype(int) - cur).sum()))
-            for arr in (a, r, m, hi, e):
-                arr[y, x] = arr[j, i]
+            j, i = min(opts, key=lambda p: (int(keys[p]) // 8 != cur // 8, abs(int(keys[p]) - cur)))
+            keys[y, x] = keys[j, i]
+            edits += 1
+    raise RuntimeError("unresolved pixel defects on " + label)
 
 
 def tile_normals(height: np.ndarray) -> np.ndarray:
-    """Exact deai_mc_tex normals(): per-island 1px Sobel + exact 127.5*(n+1) unit vectors + 0 orphans."""
+    """deai_mc_tex normals(): per-island 1px Sobel, exact 127.5*(n+1) unit vectors, 0 orphans."""
     p = np.pad(height.astype(float), 1, mode="edge")
     du, dv = p[:, 2:] - p[:, :-2], p[2:] - p[:-2]
     dx = (du[:-2] + du[2:] + 2 * du[1:-1]) / 4.0
@@ -257,9 +236,8 @@ def tile_normals(height: np.ndarray) -> np.ndarray:
     n = np.stack([-dx * 0.025, dy * 0.025, np.ones_like(dx)], axis=-1)
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     out = np.rint(127.5 * (n + 1.0)).astype(np.uint8)
-    for _ in range(16):
-        keys = _rgb_key(out)
-        hits = _checker(keys)
+    for _ in range(24):
+        hits = _checker(_rgb_key(out))
         tips = _isolated(out)
         if not hits.any() and not tips.any():
             return out
@@ -269,294 +247,376 @@ def tile_normals(height: np.ndarray) -> np.ndarray:
             v = out[y, x].astype(int)
             best = min(_neighbors(y, x, *height.shape), key=lambda q: int(np.abs(out[q].astype(int) - v).max()))
             out[y, x] = out[best]
+    raise RuntimeError("unresolved normal quantization")
+
+
+# ---------------------------------------------------------------------------------------------
+# Hand-authored pixel-art index matrices (natively 0 checkers, 0 orphans, 0 edge cages)
+# ---------------------------------------------------------------------------------------------
+# 5x7 carved gothic Elder Futhark runes: '#' = cyan rune stroke (tone 3), '@' = bright core (tone 5), '.' = black enamel.
+# NOTE: Both south (+Z) and north (-Z) Blockbench face quads already map u0->u1 left-to-right when viewed
+# directly from outside, so we NEVER fliplr runes on north (fixes P1-1 backwards runes in Back (-Z)!).
+GOTHIC_RUNES = {
+    "algiz": (
+        "#...#",
+        "##.##",
+        ".#@#.",
+        "..@..",
+        "..@..",
+        ".#@#.",
+        ".#.#.",
+    ),
+    "othala": (
+        ".@@@.",
+        "##.##",
+        "##.##",
+        ".@@@.",
+        ".#@#.",
+        "##.##",
+        "#...#",
+    ),
+    "thurisaz": (
+        ".@...",
+        ".@...",
+        ".@#..",
+        ".@##.",
+        ".@#..",
+        ".@...",
+        ".@...",
+    ),
+    "sowilo": (
+        "..###",
+        ".##..",
+        "##...",
+        ".#@@.",
+        "...##",
+        "..##.",
+        "###..",
+    ),
+}
+
+# 10x10 Hero Crossguard Heart Crystal:
+#   - Outer 1px ring: beveled forged iron chamfer ('U'=iron tone 6 upper-left, 'T'=iron tone 5 lower-right)
+#     balancing mean border L (~42) with interior L (~42) -> edge_cage = 0!
+#   - 2nd ring: unbroken 1px non-metallic #0b0f1a black enamel moat ('m', M=0, em=0) wrapping the crystal!
+#   - Inner 6x6: faceted soulfire diamond with lit crown (4..5), white-hot 2x2 table (6), shaded pavilion (2..3).
+HEART_GEM = (
+    "UUUUUUUUUT",
+    "UmmmmmmmmT",
+    "Um444444mT",
+    "Um455552mT",
+    "Um456632mT",
+    "Um456632mT",
+    "Um453332mT",
+    "Um422222mT",
+    "UmmmmmmmmT",
+    "UTTTTTTTTT",
+)
+
+# 8x8 Pommel Soul Shard:
+#   - Outer 1px ring: forged iron inner chamfer ('T'=iron tone 5 upper-left, 'S'=iron tone 4 lower-right)
+#     balancing mean border L (~32) with interior L (~31) -> edge_cage = 0!
+#   - 2nd ring: unbroken 1px non-metallic #0b0f1a black enamel moat ('m', M=0, em=0).
+#   - Inner 4x4: dimmer tertiary soulfire shard (rune tones 2..5).
+POMMEL_SHARD = (
+    "TTTTTTTS",
+    "TmmmmmmS",
+    "Tm4444mS",
+    "Tm4552mS",
+    "Tm4552mS",
+    "Tm2222mS",
+    "TmmmmmmS",
+    "TSSSSSSS",
+)
+
+# 12x7 Ricasso Core: dark forged oiled iron with an engraved raised antique-gold lozenge.
+# digits = iron tones 0..6, letters a..g = gold tones 0..6.
+RICASSO = (
+    "665554444433",
+    "444333333322",
+    "3333dddd3322",
+    "33ddeeeedd22",
+    "33ddeffedd22",
+    "3322dddd2222",
+    "332222222222",
+)
+
+
+def matrix_keys(rows: tuple[str, ...], base: str, w: int, h: int, label: str) -> np.ndarray:
+    if len(rows) != h or any(len(r) != w for r in rows):
+        raise RuntimeError(label + " matrix must be " + str(w) + "x" + str(h))
+    out = np.zeros((h, w), np.int16)
+    iron_map = {"S": 4, "T": 5, "U": 6}
+    for j, row in enumerate(rows):
+        for i, ch in enumerate(row):
+            if ch.isdigit():
+                t = int(ch)
+                out[j, i] = K("enamel", 0) if (base in ("heart", "rune") and t == 0) else K(base, t)
+            elif "a" <= ch <= "g":
+                out[j, i] = K("gold", ord(ch) - ord("a"))
+            elif ch in iron_map:
+                out[j, i] = K("iron", iron_map[ch])
+            elif ch == "m":
+                out[j, i] = K("enamel", 0)
+            else:
+                raise RuntimeError("bad matrix char " + ch)
     return out
 
 
-class Brush:
-    def __init__(self, w: int, h: int, side: str, seed: int) -> None:
-        self.w, self.h = w, h
-        self.rng = random.Random(seed)
-        self.light = LIGHT[side]
-        self.y, self.x = np.indices((h, w))
-        self.u, self.v = (self.x + 0.5) / w, (self.y + 0.5) / h
-        self.tone = np.full((h, w), 3, dtype=np.uint8)
-        self.height = np.full((h, w), 128, dtype=np.uint8)
+def fuller_keys(w: int, h: int) -> np.ndarray:
+    """9x52 fuller rune plate: symmetric dark iron walls, 4 right-reading carved runes, pure iron behind clamp."""
+    if (w, h) != (9, 52):
+        raise RuntimeError("fuller face must be 9x52, got " + str((w, h)))
+    out = np.full((h, w), K("iron", 2), np.int16)
+    # Symmetric forged side walls framing the recessed rune channel (no single-sided bias!)
+    out[:, 0] = K("iron", 3)
+    out[:, 8] = K("iron", 3)
+    # Upper bay r03..21 (Algiz + Othala), pure dark iron r22..28 behind blade_mid_clamp (r23.6..27.4),
+    # lower bay r29..47 (Thurisaz + Sowilo), clean bottom buffer r48..51 above ricasso.
+    layout = (("algiz", 3), ("othala", 13), ("thurisaz", 29), ("sowilo", 39))
+    for name, top in layout:
+        glyph = GOTHIC_RUNES[name]
+        out[top:top + 9, 1:8] = K("enamel", 0)
+        for j, row in enumerate(glyph):
+            for i, ch in enumerate(row):
+                if ch == "#":
+                    out[top + 1 + j, 2 + i] = K("rune", 3)
+                elif ch == "@":
+                    out[top + 1 + j, 2 + i] = K("rune", 5)
+    return out
 
-    def volume(self, field: np.ndarray, relief: np.ndarray) -> None:
-        self.tone[:] = np.clip(np.rint(field + self.light), 1, 5).astype(np.uint8)
-        self.height[:] = np.clip(np.rint(128.0 + relief), 119, 135).astype(np.uint8)
 
-    def dab(self, mask: np.ndarray, tone: int, height: int) -> None:
-        self.tone[mask] = tone
-        self.height[mask] = height
+# ---------------------------------------------------------------------------------------------
+# Rule painters (quiet linear model-space form shading; zero trig waves, zero random stamps)
+# ---------------------------------------------------------------------------------------------
+def metal_keys(mat: str, face: str, w: int, h: int) -> np.ndarray:
+    """Authentic forged oiled_iron / tarnished_gold with crisp bevel catchlights in ALL ortho views."""
+    y, _x = np.indices((h, w))
+    v = (y + 0.5) / h
+    if mat == "iron":
+        if face == "down":
+            tone = np.full((h, w), 1, np.int16)
+            return K(mat, tone).astype(np.int16)
+        if face == "up":
+            tone = np.where(v < 0.45, 4, 3).astype(np.int16)
+            if h >= 3 and w >= 3:
+                run = max(2, int(round(0.70 * w)))
+                if w - run < 2:
+                    run = w
+                tone[0, :run] = 5
+                hi_run = max(2, int(round(0.40 * w)))
+                if run - hi_run >= 2 or hi_run == run:
+                    tone[0, :hi_run] = 6
+            return K(mat, tone).astype(np.int16)
+        # Hero & side faces (south, north, east, west): deep quiet belly (tone 1..2) + crisp bevel glint (5..6)!
+        # Both south and north receive symmetrical forged catchlights so Front (+Z) & Back (-Z) read cleanly.
+        if h >= 5:
+            tone = np.where(v < 0.36, 3, np.where(v < 0.78, 2, 1)).astype(np.int16)
+        elif h == 4:
+            tone = np.where(v < 0.50, 3, 2).astype(np.int16)
+        else:
+            tone = np.full((h, w), 2, np.int16)
+        if h >= 3 and w >= 3:
+            run = max(2, int(round(0.74 * w)))
+            if w - run < 2:
+                run = w
+            tone[0, :run] = 5
+            hi_run = max(2, int(round(0.42 * w)))
+            if run - hi_run < 2:
+                hi_run = run
+            tone[0, :hi_run] = 6
+            # On tall iron faces (h >= 6), step row 1 cleanly to tone 4 under the brightest bevel catchlight.
+            if h >= 6 and hi_run >= 2:
+                tone[1, :hi_run] = 4
+            # On east/west side faces (Side +X readability), add a 2px-wide vertical leading chamfer.
+            if face in ("east", "west") and h >= 5 and w >= 5:
+                cols = (0, 1) if face == "east" else (w - 2, w - 1)
+                top_n = max(3, int(round(0.55 * h)))
+                tone[1:top_n, cols[0]] = 4
+                tone[1:top_n, cols[1]] = 4
+        return K(mat, tone).astype(np.int16)
+
+    # tarnished_gold: rich antique bronze-gold (max tone 6 = #d4aa63, L=173.8 <= 174, zero lemon yellow)
+    if face == "down":
+        return np.full((h, w), K("gold", 2), np.int16)
+    field = 3.25 + FACE_LIGHT[face] + 1.0 * (0.5 - v)
+    tone = np.clip(np.rint(field), 2, 4).astype(np.int16)
+    if h >= 3 and w >= 3:
+        run = max(2, int(round(0.68 * w)))
+        if w - run < 2:
+            run = w
+        tone[0, :run] = 5
+        hi_run = max(2, int(round(0.36 * w)))
+        if run - hi_run < 2:
+            hi_run = run
+        tone[0, :hi_run] = 6
+    return K("gold", tone).astype(np.int16)
 
 
-class WeaponAtlas:
-    def __init__(self, size: int = 512, pad: int = 2) -> None:
-        self.size = size
-        self.pad = pad
-        self.albedo = np.full((size, size, 4), [38, 44, 58, 255], dtype=np.uint8)
-        self.normal = np.full((size, size, 3), [128, 128, 255], dtype=np.uint8)
-        self.rough = np.full((size, size), 115, dtype=np.uint8)
-        self.metal = np.full((size, size), 190, dtype=np.uint8)
-        self.height = np.full((size, size), 128, dtype=np.uint8)
-        self.emissive = np.zeros((size, size, 3), dtype=np.uint8)
-        self.cx = pad
-        self.cy = pad
+GRIP_OFFSET = {"south": 0, "east": 4, "north": 8, "west": 12}
+GRIP_SEQ = (1, 3, 4, 4)  # overlap crevice, under-shadow, quiet oxblood leather body x2
+
+
+def grip_keys(face: str, w: int, h: int) -> np.ndarray:
+    if face not in GRIP_OFFSET:
+        return np.full((h, w), K("leather", 2), np.int16)
+    if w != 4:
+        raise RuntimeError("grip side faces must be 4px wide for exact helix phase lock")
+    y, x = np.indices((h, w))
+    s = GRIP_OFFSET[face] + x  # continuous 16-texel perimeter index S -> E -> N -> W
+    band = (y + s // 2) % 4
+    tone = np.array(GRIP_SEQ, np.int16)[band]
+    # Subtle warm hand-worn leather crests on upper and lower 2H grip zones
+    if face in ("south", "west", "north"):
+        rub = (band == 2) & (((y >= 4) & (y <= 7)) | ((y >= 13) & (y <= 16)))
+        tone[rub] = 5
+    return K("leather", tone).astype(np.int16)
+
+
+BLADE_SLASHES = (28.6, 41.4)  # world reflection planes: Y = Y0 + 0.85 * X (lower-left -> upper-right)
+
+
+def blade_keys(el: dict[str, Any], face: str, w: int, h: int, pts: np.ndarray) -> np.ndarray:
+    name = el["name"]
+    X, Y = pts[:, :, 0], pts[:, :, 1]
+    cx = 0.5 * (el["from"][0] + el["to"][0])
+    outward = "east" if cx > 0 else "west"
+    inward = "west" if cx > 0 else "east"
+    kind = "edge" if name.startswith("cutting_edge") else ("ridge" if name.startswith("blade_ridge") else "bevel")
+    if face in ("south", "north"):
+        ax = np.abs(X)
+        lo, hi = abs(el["from"][0]), abs(el["to"][0])
+        lo, hi = min(lo, hi), max(lo, hi)
+        t = (ax - lo) / max(1e-4, hi - lo)
+        if kind == "bevel":
+            tone = np.full((h, w), 2)
+        elif kind == "ridge":
+            tone = np.full((h, w), 4)
+        else:
+            tone = np.where(t < 0.66, 5, 6)
+        if kind != "edge":
+            for y0 in BLADE_SLASHES:
+                d = Y - (y0 + 0.85 * X)
+                slash = (d >= 0.0) & (d < 1.0)
+                tone = np.where(slash, np.minimum(tone + 1, 6), tone)
+        return K("steel", tone.astype(np.int16)).astype(np.int16)
+    if face == outward:
+        # Tone 5 on thin honed cutting-edge sidewall avoids pure-white blowout in Top-3/4 while gleaming cleanly.
+        tone = {"edge": 5, "ridge": 4, "bevel": 2}[kind]
+        return np.full((h, w), K("steel", tone), np.int16)
+    if face == inward and kind == "bevel":
+        return np.full((h, w), K("iron", 3), np.int16)  # fuller recess wall
+    if face == "down":
+        return np.full((h, w), K("steel", 2), np.int16)
+    return np.full((h, w), K("steel", 3), np.int16)
+
+
+def tip_strip_keys(el: dict[str, Any], style: str, face: str, w: int, h: int, pts: np.ndarray) -> np.ndarray:
+    """Seamless monotonic forged steel continuing bevel (2->3) / ridge (4) / edge (5->6) along 26.5-deg tip."""
+    is_left = el["name"].endswith("_L")
+    outward = "east" if is_left else "west"
+    inward = "west" if is_left else "east"
+    Y = pts[:, :, 1]
+    if face in ("south", "north"):
+        if style == "tip_bevel":
+            # Calm cool steel (tone 2) stepping cleanly to tone 3 near the converging spear crown
+            tone = np.where(Y > 50.1, 3, 2)
+        elif style == "tip_ridge":
+            tone = np.full((h, w), 4)
+        else:  # tip_edge: inner 66% tone 5, outermost razor 34% tone 6 (world-symmetric L & R!)
+            _y, x = np.indices((h, w))
+            u = (x + 0.5) / w
+            # On south, east (+X) is right (u->1); on north, east (+X) is left (u->0).
+            out_u = u if ((face == "south") == is_left) else (1.0 - u)
+            tone = np.where(out_u >= 0.64, 6, 5)
+        return K("steel", tone.astype(np.int16)).astype(np.int16)
+    if face == outward:
+        # Tone 5 on thin tip-edge sidewall prevents Top-3/4 white bar blowout while preserving crisp razor edge!
+        tone = {"tip_edge": 5, "tip_ridge": 4, "tip_bevel": 2}[style]
+        return np.full((h, w), K("steel", tone), np.int16)
+    if face == inward and style == "tip_bevel":
+        return np.full((h, w), K("iron", 3), np.int16)  # V-chevron fuller wall above Algiz
+    return np.full((h, w), K("steel", {"tip_edge": 5, "tip_ridge": 4, "tip_bevel": 2}[style]), np.int16)
+
+
+def tip_cap_keys(el: dict[str, Any], face: str, w: int, h: int) -> np.ndarray:
+    name = el["name"]
+    if face in ("south", "north"):
+        tone = {"blade_tip_apex": 6, "blade_tip_ridge_cap": 4, "blade_tip_bevel_cap": 3}[name]
+    else:
+        tone = {"blade_tip_apex": 5, "blade_tip_ridge_cap": 4, "blade_tip_bevel_cap": 3}[name]
+    return np.full((h, w), K("steel", tone), np.int16)
+
+
+# ---------------------------------------------------------------------------------------------
+# Atlas + builder (2px edge padding + 2px neutral separator -> 0/0 defects across full atlas!)
+# ---------------------------------------------------------------------------------------------
+BG = {"albedo": (38, 44, 58, 255), "normal": (128, 128, 255), "rough": 115, "metal": 190, "height": 128}
+
+
+class Atlas:
+    def __init__(self, size: int = 512, pad: int = 2, sep: int = 2) -> None:
+        self.size, self.pad, self.sep = size, pad, sep
+        self.albedo = np.zeros((size, size, 4), np.uint8)
+        self.albedo[:] = BG["albedo"]
+        self.normal = np.zeros((size, size, 3), np.uint8)
+        self.normal[:] = BG["normal"]
+        self.rough = np.full((size, size), BG["rough"], np.uint8)
+        self.metal = np.full((size, size), BG["metal"], np.uint8)
+        self.height = np.full((size, size), BG["height"], np.uint8)
+        self.emissive = np.zeros((size, size, 3), np.uint8)
+        self.cx = self.cy = pad
         self.row_h = 0
+        self.edits = 0
+        self.edit_log: list[str] = []
 
     def alloc(self, w: int, h: int) -> tuple[int, int, int, int]:
-        w, h = max(3, int(w)), max(3, int(h))
+        step = self.pad * 2 + self.sep
         if self.cx + w + self.pad > self.size:
             self.cx = self.pad
-            self.cy += self.row_h + self.pad * 2
+            self.cy += self.row_h + step
             self.row_h = 0
         if self.cy + h + self.pad > self.size:
-            raise RuntimeError(f"Atlas {self.size}x{self.size} overflow for {w}x{h}")
+            raise RuntimeError("atlas overflow")
         x0, y0 = self.cx, self.cy
-        self.cx += w + self.pad * 2
+        self.cx += w + step
         self.row_h = max(self.row_h, h)
         return x0, y0, x0 + w, y0 + h
 
-    def _pad_all(self, x0: int, y0: int, x1: int, y1: int) -> None:
+    def put(self, rect: tuple[int, int, int, int], keys: np.ndarray, label: str) -> None:
+        x0, y0, x1, y1 = rect
+        keys = keys.astype(np.int16)
+        n_ed = clean_keys(keys, label)
+        self.edits += n_ed
+        if n_ed:
+            self.edit_log.append(label + ":" + str(n_ed))
+        hi = LUT_H[keys]
+        n = tile_normals(hi)
+        self.albedo[y0:y1, x0:x1, :3] = LUT_ALB[keys]
+        self.albedo[y0:y1, x0:x1, 3] = 255
+        self.normal[y0:y1, x0:x1] = n
+        self.rough[y0:y1, x0:x1] = LUT_R[keys]
+        self.metal[y0:y1, x0:x1] = LUT_M[keys]
+        self.height[y0:y1, x0:x1] = hi
+        self.emissive[y0:y1, x0:x1] = LUT_E[keys]
         p = self.pad
         for arr in (self.albedo, self.normal, self.rough, self.metal, self.height, self.emissive):
             patch = arr[y0:y1, x0:x1]
             pw = ((p, p), (p, p), (0, 0)) if arr.ndim == 3 else ((p, p), (p, p))
-            arr[y0 - p : y1 + p, x0 - p : x1 + p] = np.pad(patch, pw, mode="edge")
-
-    def paint_face(
-        self, el_name: str, rect: tuple[int, int, int, int], mat: str, face_name: str,
-        pts: np.ndarray, normal: np.ndarray, style: str = "metal"
-    ) -> None:
-        x0, y0, x1, y1 = rect
-        w, h = x1 - x0, y1 - y0
-        seed = zlib.crc32(f"{el_name}:{face_name}:{style}".encode()) & 0xFFFFFFFF
-        X, Y, Z = pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
-
-        a = np.full((h, w, 4), 255, dtype=np.uint8)
-        e = np.zeros((h, w, 3), dtype=np.uint8)
-
-        if style == "rune_fuller":
-            # Dark oiled_iron fuller bed + 5 distinct carved angular gothic runes inside 1px non-metallic black enamel moat!
-            b = Brush(w, h, face_name, seed)
-            b.volume(2.15 + 0.35 * np.cos(3.0 * b.u + 1.8 * b.v), -1.0 + 0.8 * b.u)
-            codes, hi = b.tone.copy(), b.height.copy()
-            cluster_tile(codes, hi)
-            spec = RECIPES["oiled_iron"]
-            a[:, :, :3] = spec["palette"][codes]
-            wear = np.clip((hi.astype(float) - 121.0) / 14.0, 0.0, 1.0)
-            r = np.rint(95 + 50 * (1.0 - wear)).astype(np.uint8)
-            m = np.rint(160 + 50 * wear).astype(np.uint8)
-
-            # Stamp 4 balanced hand-authored gothic runes cleanly in upper bay (r02..17) & lower bay (r27..43),
-            # leaving r19..25 pure oiled_iron cleanly behind `blade_mid_clamp` (Y=29.2..30.8 -> r21.3..24.6) -> ZERO bisected rune!
-            glyph_mask = np.zeros((h, w), bool)
-            if w >= 8 and h >= 36:
-                y_positions = [2, 11, 27, 37]
-                for idx_r, gy in enumerate(y_positions):
-                    pat = GOTHIC_RUNES[idx_r % len(GOTHIC_RUNES)]
-                    ph, pw = len(pat), len(pat[0])
-                    if gy + ph >= h - 1:
-                        break
-                    gx = (w - pw) // 2
-                    for j, rstr in enumerate(pat):
-                        for i, ch in enumerate(rstr):
-                            if ch == "#":
-                                glyph_mask[gy + j, gx + i] = True
-            elif w >= 4 and h >= 8:
-                # Compact carved ricasso diamond rune sigil
-                cy, cx = h // 2, w // 2
-                glyph_mask[max(1, cy - 2) : min(h - 1, cy + 2), max(1, cx - 1) : min(w - 1, cx + 1)] = True
-
-            # 1px non-metallic deep black enamel moat surrounding ALL glowing pixels (L=13, M=0, R=175, height=123, em=0)
-            if glyph_mask.any():
-                dil = np.zeros_like(glyph_mask)
-                for dy in (-1, 0, 1):
-                    for dx in (-1, 0, 1):
-                        y_src = slice(max(0, -dy), h - max(0, dy))
-                        x_src = slice(max(0, -dx), w - max(0, dx))
-                        y_dst = slice(max(0, dy), h - max(0, -dy))
-                        x_dst = slice(max(0, dx), w - max(0, -dx))
-                        dil[y_dst, x_dst] |= glyph_mask[y_src, x_src]
-                moat = dil & (~glyph_mask)
-                a[moat, :3] = (11, 15, 26)
-                r[moat] = 175
-                m[moat] = 0
-                hi[moat] = 123
-
-                # Luminous graduated soulfire cyan core inside moat
-                pal_s = RECIPES["soulfire_cyan"]["palette"]
-                # Brighter core at center of each rune stroke
-                core = glyph_mask & (np.abs(np.arange(w)[None, :] - w / 2.0) <= 1.2)
-                a[glyph_mask, :3] = pal_s[4]
-                a[core, :3] = pal_s[6]
-                e[glyph_mask] = (46, 178, 232)
-                e[core] = (146, 240, 255)
-                r[glyph_mask] = 74
-                m[glyph_mask] = 0
-                hi[glyph_mask] = 126
-
-            cluster_rgba_sync(a, r, m, hi, e)
-            cluster_tile(hi, hi)
-            n = tile_normals(hi)
-
-        elif style == "soul_gem":
-            # Faceted glowing soulfire crystal strictly framed by 1px non-metallic black enamel moat!
-            pal_s = RECIPES["soulfire_cyan"]["palette"]
-            b = Brush(w, h, face_name, seed)
-            radial = np.sqrt((b.u - 0.45) ** 2 + (b.v - 0.44) ** 2)
-            energy = 6.5 - 5.2 * radial
-            codes = np.clip(np.rint(energy), 2, 6).astype(np.uint8)
-            hi = np.clip(np.rint(125.0 + 1.6 * codes), 122, 135).astype(np.uint8)
-            # 1px non-metallic deep black enamel bezel moat on perimeter!
-            border = (b.x == 0) | (b.x == w - 1) | (b.y == 0) | (b.y == h - 1)
-            codes[border] = 0
-            hi[border] = 123
-            cluster_tile(codes, hi)
-            cluster_tile(hi, hi)
-            a[:, :, :3] = pal_s[codes]
-            em_pal = parse_palette("000000 103b66 186aa8 26a0db 56ccf2 9ce8ff d6f8ff")
-            e[:] = em_pal[codes]
-            r = np.where(codes == 0, 175, np.clip(112 - 8 * codes, 60, 110)).astype(np.uint8)
-            m = np.zeros((h, w), dtype=np.uint8)
-            n = tile_normals(hi)
-
-        elif style == "blade_bevel":
-            # World-space Macro Form forged steel: monotonic tonal step bevel (tone 2-4) -> ridge (4-5) -> cutting_edge (5-6)!
-            b = Brush(w, h, face_name, seed)
-            y_prog = np.clip((Y - 16.0) / 34.0, 0.0, 1.0)
-            abs_x = np.abs(X)
-            x_min, x_max = float(abs_x.min()), float(abs_x.max())
-            out_t = (abs_x - x_min) / max(0.05, x_max - x_min)  # 0=inboard spine, 1=outermost razor edge
-            if el_name.startswith(("cutting_edge", "blade_tip_edge")):
-                # Calm honed silver body (>=66% tone 5) rising strictly to tone 6 on outermost razor edge!
-                b.volume(4.35 + 0.40 * y_prog + 0.35 * out_t, 1.4 + 1.4 * out_t)
-                b.dab(out_t >= 0.62, 6, 134)
-                b.dab(out_t < 0.62, 5, 131)
-            elif el_name.startswith("blade_ridge"):
-                # Clean mid-bright ridge transition stepping smoothly between bevel (3-4) and razor edge (5-6)
-                b.volume(3.45 + 0.55 * y_prog + 0.70 * out_t, 1.0 + 1.4 * out_t)
-                if w >= 3 and h >= 10:
-                    slash = np.abs((Y - 30.0) * 0.42 - (abs_x - 2.9) * 1.4)
-                    b.dab(slash < 1.05, 5, 131)
-            else:
-                # Calm cool-slate bevel body (>=70% quiet tone 2-3, outer edge capped cleanly at tone 4!)
-                fld = 2.15 + 0.55 * y_prog + 0.85 * (out_t ** 1.4) + 0.22 * np.cos(0.35 * Y + 0.8 * abs_x)
-                b.volume(fld, 0.6 + 1.4 * out_t)
-                if w >= 4 and h >= 10:
-                    slash = np.abs((Y - 29.0) * 0.45 - (abs_x - 2.5) * 1.4)
-                    b.dab((slash < 1.05) & (out_t > 0.30), 4, 130)
-                if out_t.max() > 0.1 and w >= 4:
-                    b.dab(out_t >= 0.80, 4, 131)
-            codes, hi = b.tone.copy(), b.height.copy()
-            cluster_tile(codes, hi)
-            cluster_tile(hi, hi)
-            spec = RECIPES["honed_blade"]
-            a[:, :, :3] = spec["palette"][codes]
-            wear = np.clip((hi.astype(float) - 121.0) / 14.0, 0.0, 1.0)
-            r = np.rint(62 + 34 * (1.0 - wear)).astype(np.uint8)
-            m = np.rint(210 + 29 * wear).astype(np.uint8)
-            n = tile_normals(hi)
-
-        elif style == "spear_tip_sym":
-            # World-symmetric spear tip (NO 45-deg rotated UV diagonal bias!): crisp bright center ridge + outer honed bevel!
-            b = Brush(w, h, face_name, seed)
-            abs_x = np.abs(X)
-            x_max = max(0.35, float(abs_x.max()))
-            ridge_t = 1.0 - np.clip(abs_x / x_max, 0.0, 1.0)  # 1 at center X=0, 0 at outer edge
-            y_prog = np.clip((Y - 40.0) / 10.5, 0.0, 1.0)
-            # Bright honed outer cutting edge + subtle crisp central spine highlight, calm cool steel between!
-            fld = 2.90 + 0.75 * y_prog + 0.95 * ((1.0 - ridge_t) ** 1.4) + 0.45 * (ridge_t ** 3.0)
-            b.volume(fld, 1.2 * ridge_t - 0.8 * (1.0 - ridge_t))
-            b.dab(ridge_t < 0.24, 6, 133)
-            codes, hi = b.tone.copy(), b.height.copy()
-            cluster_tile(codes, hi)
-            cluster_tile(hi, hi)
-            spec = RECIPES["honed_blade"]
-            a[:, :, :3] = spec["palette"][codes]
-            wear = np.clip((hi.astype(float) - 121.0) / 14.0, 0.0, 1.0)
-            r = np.rint(62 + 34 * (1.0 - wear)).astype(np.uint8)
-            m = np.rint(210 + 29 * wear).astype(np.uint8)
-            n = tile_normals(hi)
-
-        elif style == "leather_wrap":
-            # Continuous helical oxblood leather wrap computed from 3D atan2(Z, X) & Y (ZERO modulo barber-pole!)
-            b = Brush(w, h, face_name, seed)
-            theta = np.arctan2(Z, X)  # continuous azimuth around oval grip!
-            # Helical leather strap seam winding smoothly around the handle
-            helix = (Y * 0.95 + theta * 0.52) % 2.4
-            cyl_light = 0.55 * np.cos(theta - 0.6)  # cylindrical 3D wrap shading
-            fld = 3.05 + cyl_light + 0.75 * np.sin((helix / 2.4) * math.pi)
-            b.volume(fld, 1.8 * np.sin((helix / 2.4) * math.pi) - 0.6)
-            # Recessed dark leather overlap crevice along helical seam
-            seam = (helix < 0.36)
-            b.dab(seam, 1, 123)
-            # Subtle warm worn leather rub near upper grip knuckle
-            b.dab((Y > 10.5) & (Y < 13.5) & (~seam) & (cyl_light > 0.25), 5, 131)
-            codes, hi = b.tone.copy(), b.height.copy()
-            cluster_tile(codes, hi)
-            cluster_tile(hi, hi)
-            spec = RECIPES["oxblood_leather"]
-            a[:, :, :3] = spec["palette"][codes]
-            wear = np.clip((hi.astype(float) - 121.0) / 14.0, 0.0, 1.0)
-            r = np.rint(205 + 34 * (1.0 - wear)).astype(np.uint8)
-            m = np.zeros((h, w), dtype=np.uint8)
-            n = tile_normals(hi)
-
-        else:
-            # Authentic deai_mc_tex forged oiled_iron / tarnished_gold / honed_blade (ZERO pillow boxes, ZERO 2px bars!)
-            b = Brush(w, h, face_name, seed)
-            lit = face_name in ("south", "up", "west")
-            spec_key = mat if mat in RECIPES else "oiled_iron"
-            mid = 2.75 if spec_key == "oiled_iron" else (3.25 if spec_key == "tarnished_gold" else 3.10)
-            b.volume(mid + 0.52 * np.cos(3.4 * b.u + 2.3 * b.v), 0.7 - 1.5 * b.v)
-            if min(w, h) >= 5:
-                deep = (b.u * 0.38 + b.v > 1.08) & (b.y > 0)
-                b.dab(deep, 1, 125)
-                b.dab(deep & (b.u + b.v > 1.66), 0, 124)
-                b.dab((b.y == h - 1) & (b.u > 0.45) & (b.u < 0.88), 7, 126)
-                if lit and w * h >= 40:
-                    p = b.x + 0.84 * b.y - (0.42 * w + 0.32 * h + b.rng.uniform(-0.08, 0.08) * min(w, h))
-                    band = (b.v < 0.82) & (b.v > 0.12)
-                    b.dab(band & (np.abs(p) < max(1.3, 0.09 * min(w, h))), 4, 129)
-                    b.dab(band & (np.abs(p) < max(0.8, 0.048 * min(w, h))), 5, 129)
-            if min(w, h) >= 3 and lit:
-                b.dab((b.y == 0) & (b.u < 0.72), 4, 131)
-                if w >= 6:
-                    b.dab((b.y == 0) & (b.u < 0.34), 5 if spec_key == "oiled_iron" else 6, 133)
-            codes, hi = b.tone.copy(), b.height.copy()
-            cluster_tile(codes, hi)
-            cluster_tile(hi, hi)
-            spec = RECIPES[spec_key]
-            a[:, :, :3] = spec["palette"][codes]
-            wear = np.clip((hi.astype(float) - 121.0) / 14.0, 0.0, 1.0)
-            r_lo, r_hi = spec["rough"]
-            m_lo, m_hi = spec["metal"]
-            r = np.rint(r_lo + (r_hi - r_lo) * (1.0 - wear)).astype(np.uint8)
-            m = np.rint(m_lo + (m_hi - m_lo) * wear).astype(np.uint8)
-            n = tile_normals(hi)
-
-        self.albedo[y0:y1, x0:x1] = a
-        self.normal[y0:y1, x0:x1] = n
-        self.rough[y0:y1, x0:x1] = r
-        self.metal[y0:y1, x0:x1] = m
-        self.height[y0:y1, x0:x1] = np.clip(hi, 118, 136)
-        self.emissive[y0:y1, x0:x1] = e
-        self._pad_all(x0, y0, x1, y1)
+            arr[y0 - p:y1 + p, x0 - p:x1 + p] = np.pad(patch, pw, mode="edge")
 
 
 class WeaponBuilder:
     def __init__(self, ppu: float = 2.10) -> None:
         self.ppu = ppu
-        self.atlas = WeaponAtlas(size=512, pad=2)
+        self.atlas = Atlas()
         self.elements: list[dict[str, Any]] = []
         self.groups: dict[str, dict[str, Any]] = {}
         self.group_order: list[str] = []
-        self.group_parent: dict[str, str | None] = {}
+        self.group_parent: dict[str, Any] = {}
 
-    def add_group(self, name: str, origin: list[float], parent: str | None = None) -> str:
-        g_uid = uid(f"grp.{name}")
+    def add_group(self, name: str, origin: list[float], parent: Any = None) -> str:
+        g_uid = uid("grp." + name)
         self.groups[name] = {
             "name": name, "origin": [r4(x) for x in origin], "rotation": [0.0, 0.0, 0.0],
             "uuid": g_uid, "children": [], "export": True, "visibility": True,
@@ -565,40 +625,57 @@ class WeaponBuilder:
         self.group_parent[name] = parent
         return g_uid
 
-    def add_cube(
-        self, name: str, group: str, frm: list[float], to: list[float], mat: str,
-        origin: list[float] | None = None, rot: list[float] | None = None,
-        face_styles: dict[str, tuple[str, str]] | None = None,
-        min_face_px: dict[str, tuple[int, int]] | None = None,
-    ) -> None:
-        c_uid = uid(f"el.{name}")
+    def add_cube(self, name: str, group: str, frm: list[float], to: list[float], style: str,
+                 origin: Any = None, rot: Any = None, min_px: Any = None) -> None:
         f = [r4(min(frm[i], to[i])) for i in range(3)]
         t = [r4(max(frm[i], to[i])) for i in range(3)]
         dims = [t[i] - f[i] for i in range(3)]
         orig = [r4(x) for x in (origin if origin is not None else [(f[i] + t[i]) / 2.0 for i in range(3)])]
         rvec = [r4(x) for x in (rot or [0, 0, 0])]
+        el = {"name": name, "type": "cube", "box_uv": False, "rescale": False,
+              "from": f, "to": t, "origin": orig, "rotation": rvec, "faces": {}, "uuid": uid("el." + name)}
         fdims = {
             "north": (dims[0], dims[1]), "south": (dims[0], dims[1]),
             "east": (dims[2], dims[1]), "west": (dims[2], dims[1]),
             "up": (dims[0], dims[2]), "down": (dims[0], dims[2]),
         }
-        faces: dict[str, Any] = {}
         for fn, (du, dv) in fdims.items():
             uw = max(3, int(round(max(1.2, du) * self.ppu)))
             vh = max(3, int(round(max(1.2, dv) * self.ppu)))
-            if min_face_px and fn in min_face_px:
-                uw = max(uw, min_face_px[fn][0])
-                vh = max(vh, min_face_px[fn][1])
+            if min_px and fn in min_px:
+                uw, vh = max(uw, min_px[fn][0]), max(vh, min_px[fn][1])
             rect = self.atlas.alloc(uw, vh)
-            fm, fs = (face_styles or {}).get(fn, (mat, "metal"))
-            pts, normal = project_face_world(f, t, orig, rvec, fn, uw, vh)
-            self.atlas.paint_face(name, rect, fm, fn, pts, normal, style=fs)
-            faces[fn] = {"uv": [rect[0], rect[1], rect[2], rect[3]], "texture": 0}
-        self.elements.append({
-            "name": name, "type": "cube", "box_uv": False, "rescale": False,
-            "from": f, "to": t, "origin": orig, "rotation": rvec, "faces": faces, "uuid": c_uid,
-        })
-        self.groups[group]["children"].append(c_uid)
+            pts = project_face_world(f, t, orig, rvec, fn, uw, vh)
+            keys = self.paint(el, style, fn, uw, vh, pts)
+            self.atlas.put(rect, keys, name + "." + fn)
+            el["faces"][fn] = {"uv": [rect[0], rect[1], rect[2], rect[3]], "texture": 0}
+        self.elements.append(el)
+        self.groups[group]["children"].append(el["uuid"])
+
+    @staticmethod
+    def paint(el: dict[str, Any], style: str, face: str, w: int, h: int, pts: np.ndarray) -> np.ndarray:
+        hero = face in ("south", "north")
+        if style in ("iron", "gold"):
+            return metal_keys(style, face, w, h)
+        if style == "grip":
+            return grip_keys(face, w, h)
+        if style == "blade":
+            return blade_keys(el, face, w, h, pts)
+        if style in ("tip_edge", "tip_ridge", "tip_bevel"):
+            return tip_strip_keys(el, style, face, w, h, pts)
+        if style == "tip_cap":
+            return tip_cap_keys(el, face, w, h)
+        if style == "fuller":
+            return fuller_keys(w, h) if hero else np.full((h, w), K("iron", 2), np.int16)
+        if style == "fuller_floor":
+            return np.full((h, w), K("iron", 2), np.int16)
+        if style == "heart":
+            return matrix_keys(HEART_GEM, "heart", w, h, "heart") if hero else np.full((h, w), K("iron", 2), np.int16)
+        if style == "shard":
+            return matrix_keys(POMMEL_SHARD, "rune", w, h, "shard") if hero else np.full((h, w), K("iron", 2), np.int16)
+        if style == "ricasso":
+            return matrix_keys(RICASSO, "iron", w, h, "ricasso") if hero else metal_keys("iron", face, w, h)
+        raise RuntimeError("unknown style " + style)
 
     def build_outliner(self) -> list[dict[str, Any]]:
         nodes = {n: {**g, "children": list(g["children"])} for n, g in self.groups.items()}
@@ -609,8 +686,24 @@ class WeaponBuilder:
         return roots
 
 
+def chain(wb: WeaponBuilder, group: str, tag: str, sgn: float, start: tuple[float, float], segs: list[tuple]) -> None:
+    """Sweeping horn / lug: each segment pivots on the previous joint (single-axis Z rotation, mirrored)."""
+    jx, jy = start
+    for name, style, length, theta, hh, z, ov, advance in segs:
+        x0, x1 = jx - ov, jx + length
+        if sgn > 0:
+            frm, to, orig, rz = [x0, jy - hh / 2, -z], [x1, jy + hh / 2, z], [jx, jy, 0], theta
+        else:
+            frm, to, orig, rz = [-x1, jy - hh / 2, -z], [-x0, jy + hh / 2, z], [-jx, jy, 0], -theta
+        wb.add_cube(name + "_" + tag, group, frm, to, style, origin=orig, rot=[0, 0, rz])
+        if advance:
+            jx += length * math.cos(math.radians(theta))
+            jy += length * math.sin(math.radians(theta))
+
+
 def kf_rot(t: float, rx: float, ry: float, rz: float) -> dict[str, Any]:
-    return {"channel": "rotation", "time": r4(t), "interpolation": "linear", "data_points": [{"x": str(r4(rx)), "y": str(r4(ry)), "z": str(r4(rz))}]}
+    return {"channel": "rotation", "time": r4(t), "interpolation": "linear",
+            "data_points": [{"x": str(r4(rx)), "y": str(r4(ry)), "z": str(r4(rz))}]}
 
 
 def save_png(path: Path, arr: np.ndarray, is_srgb: bool) -> None:
@@ -625,119 +718,168 @@ def build_soulfire_runeblade(out_dir: Path) -> None:
     tex_dir = out_dir / "Textures"
     tex_dir.mkdir(parents=True, exist_ok=True)
 
-    # RFC-0016 hero weapon focal band: uniform 2.10 px/BB in 512x512 -> crisp gothic runes & honed blade!
     wb = WeaponBuilder(ppu=2.10)
-    g_root = wb.add_group("root", [0, 0, 0])
-    g_hilt = wb.add_group("hilt", [0, 10.0, 0], parent="root")
-    g_guard = wb.add_group("crossguard", [0, 14.8, 0], parent="hilt")
-    g_blade = wb.add_group("blade", [0, 16.5, 0], parent="crossguard")
+    wb.add_group("root", [0, 0, 0])
+    g_hilt = wb.add_group("hilt", [0, 9.8, 0], parent="root")
+    wb.add_group("crossguard", [0, 16.6, 0], parent="hilt")
+    wb.add_group("blade", [0, 22.2, 0], parent="crossguard")
 
-    # ALL gem/fuller housings use solid oiled_iron on side walls (0 cyan side-wall bleed!)
-    gem_fs = {
-        "south": ("soulfire_cyan", "soul_gem"),
-        "north": ("soulfire_cyan", "soul_gem"),
-        "east": ("oiled_iron", "metal"),
-        "west": ("oiled_iron", "metal"),
-        "up": ("oiled_iron", "metal"),
-        "down": ("oiled_iron", "metal"),
-    }
-    fuller_fs = {
-        "south": ("oiled_iron", "rune_fuller"),
-        "north": ("oiled_iron", "rune_fuller"),
-        "east": ("oiled_iron", "metal"),
-        "west": ("oiled_iron", "metal"),
-        "up": ("oiled_iron", "metal"),
-        "down": ("oiled_iron", "metal"),
-    }
-    bevel_fs = {"south": ("honed_blade", "blade_bevel"), "north": ("honed_blade", "blade_bevel")}
-    tip_fs = {"south": ("honed_blade", "spear_tip_sym"), "north": ("honed_blade", "spear_tip_sym")}
-    wrap_fs = {fn: ("oxblood_leather", "leather_wrap") for fn in ("north", "south", "east", "west")}
+    # --- 1. Inverted stepped-trapezoid gothic counterweight pommel + 8x8 recessed soul shard ---
+    wb.add_cube("pommel_finial", "hilt", [-0.85, 0.0, -0.85], [0.85, 0.90, 0.85], "iron")
+    wb.add_cube("pommel_base", "hilt", [-1.45, 0.80, -1.18], [1.45, 1.62, 1.18], "iron")
+    wb.add_cube("pommel_body", "hilt", [-2.20, 1.50, -1.48], [2.20, 4.10, 1.48], "iron")
+    wb.add_cube("pommel_flank_L", "hilt", [2.10, 2.00, -1.14], [2.46, 3.65, 1.14], "iron")
+    wb.add_cube("pommel_flank_R", "hilt", [-2.46, 2.00, -1.14], [-2.10, 3.65, 1.14], "iron")
+    wb.add_cube("pommel_shoulder", "hilt", [-2.54, 3.90, -1.28], [2.54, 4.52, 1.28], "iron")
+    wb.add_cube("pommel_collar", "hilt", [-1.52, 4.42, -1.22], [1.52, 5.02, 1.22], "gold")
+    wb.add_cube("pommel_frame_top", "hilt", [-1.14, 3.48, -1.72], [1.14, 3.88, 1.72], "gold")
+    wb.add_cube("pommel_frame_bot", "hilt", [-1.14, 1.72, -1.72], [1.14, 2.12, 1.72], "gold")
+    wb.add_cube("pommel_frame_L", "hilt", [0.74, 2.06, -1.68], [1.10, 3.54, 1.68], "gold")
+    wb.add_cube("pommel_frame_R", "hilt", [-1.10, 2.06, -1.68], [-0.74, 3.54, 1.68], "gold")
+    wb.add_cube("pommel_shard", "hilt", [-0.76, 2.10, -1.60], [0.76, 3.50, 1.60], "shard",
+                min_px={"south": (8, 8), "north": (8, 8)})
 
-    # --- 1. Inverted Tapered Gothic Pommel + Inset Glowing Soul Gem ---
-    wb.add_cube("pommel_tip", "hilt", [-1.35, 0.0, -1.15], [1.35, 1.35, 1.15], "oiled_iron")
-    wb.add_cube("pommel_body", "hilt", [-2.05, 1.25, -1.65], [2.05, 3.85, 1.65], "oiled_iron")
-    wb.add_cube("pommel_facet", "hilt", [-1.15, 1.65, -1.15], [1.15, 3.55, 1.15], "oiled_iron", origin=[0, 2.6, 0], rot=[0, 45.0, 0])
-    wb.add_cube("pommel_collar", "hilt", [-1.6, 3.8, -1.35], [1.6, 4.75, 1.35], "tarnished_gold")
-    wb.add_cube("pommel_gem", "hilt", [-0.98, 1.78, -1.80], [0.98, 3.38, 1.80], "oiled_iron", face_styles=gem_fs, min_face_px={"south": (6, 6), "north": (6, 6)})
+    # --- 2. Lengthened 2H phase-locked double-helix oxblood leather grip (+2.2 BB) + central waist ring ---
+    wb.add_cube("leather_grip", "hilt", [-1.00, 4.90, -1.00], [1.00, 14.90, 1.00], "grip")
+    wb.add_cube("grip_ferrule_low", "hilt", [-1.28, 5.00, -1.28], [1.28, 5.68, 1.28], "gold")
+    wb.add_cube("grip_waist_iron", "hilt", [-1.24, 9.48, -1.24], [1.24, 10.32, 1.24], "iron")
+    wb.add_cube("grip_waist_band", "hilt", [-1.36, 9.68, -1.36], [1.36, 10.12, 1.36], "gold")
+    wb.add_cube("grip_ferrule_top", "hilt", [-1.32, 13.78, -1.32], [1.32, 14.48, 1.32], "gold")
 
-    # --- 2. Oval Hand-Wrapped Oxblood Leather Grip ---
-    wb.add_cube("leather_grip", "hilt", [-1.20, 4.75, -0.92], [1.20, 14.3, 0.92], "oxblood_leather", face_styles=wrap_fs)
-    wb.add_cube("grip_ferrule_low", "hilt", [-1.42, 4.9, -1.12], [1.42, 5.7, 1.12], "tarnished_gold")
-    wb.add_cube("grip_ferrule_mid", "hilt", [-1.35, 9.2, -1.06], [1.35, 9.95, 1.06], "tarnished_gold")
-    wb.add_cube("grip_ferrule_top", "hilt", [-1.45, 13.5, -1.15], [1.45, 14.35, 1.15], "tarnished_gold")
+    # --- 3. Gothic crossguard: hub, brows, flanges, recessed 10x10 45-deg heart crystal in iron housing ---
+    wb.add_cube("guard_collar_low", "crossguard", [-2.12, 14.30, -1.58], [2.12, 14.92, 1.58], "gold")
+    wb.add_cube("guard_hub", "crossguard", [-3.20, 14.70, -1.45], [3.20, 18.50, 1.45], "iron")
+    wb.add_cube("guard_brow_top", "crossguard", [-2.85, 18.18, -1.58], [2.85, 18.62, 1.58], "iron")
+    wb.add_cube("guard_brow_bot", "crossguard", [-2.65, 14.58, -1.54], [2.65, 15.02, 1.54], "iron")
+    wb.add_cube("guard_flange_L", "crossguard", [3.00, 15.20, -1.62], [3.52, 18.40, 1.62], "iron")
+    wb.add_cube("guard_flange_R", "crossguard", [-3.52, 15.20, -1.62], [-3.00, 18.40, 1.62], "iron")
 
-    # --- 3. Sweeping Horned Gothic Crossguard + 45-Deg Diamond Soul Gem ---
-    wb.add_cube("guard_hub", "crossguard", [-3.9, 14.2, -1.52], [3.9, 16.9, 1.52], "oiled_iron")
-    wb.add_cube("guard_socket_bezel", "crossguard", [-1.55, 14.0, -1.78], [1.55, 17.1, 1.78], "tarnished_gold", origin=[0, 15.55, 0], rot=[0, 0, 45.0])
-    wb.add_cube("guard_soul_gem", "crossguard", [-1.08, 14.47, -1.96], [1.08, 16.63, 1.96], "oiled_iron", origin=[0, 15.55, 0], rot=[0, 0, 45.0], face_styles=gem_fs, min_face_px={"south": (7, 7), "north": (7, 7)})
+    hc = [0.0, 16.60, 0.0]
+    rz45 = [0, 0, 45.0]
+    wb.add_cube("guard_heart_bezel", "crossguard", [-1.78, 14.82, -1.64], [1.78, 18.38, 1.64], "gold", origin=hc, rot=rz45)
+    wb.add_cube("guard_housing_top", "crossguard", [-1.48, 17.66, -2.20], [1.48, 18.08, 2.20], "iron", origin=hc, rot=rz45)
+    wb.add_cube("guard_housing_bot", "crossguard", [-1.48, 15.12, -2.20], [1.48, 15.54, 2.20], "iron", origin=hc, rot=rz45)
+    wb.add_cube("guard_housing_L", "crossguard", [1.06, 15.50, -2.14], [1.44, 17.70, 2.14], "iron", origin=hc, rot=rz45)
+    wb.add_cube("guard_housing_R", "crossguard", [-1.44, 15.50, -2.14], [-1.06, 17.70, 2.14], "iron", origin=hc, rot=rz45)
+    wb.add_cube("guard_soul_heart", "crossguard", [-1.08, 15.52, -2.00], [1.08, 17.68, 2.00], "heart", origin=hc, rot=rz45,
+                min_px={"south": (10, 10), "north": (10, 10)})
 
-    for side, sgn in (("L", 1.0), ("R", -1.0)):
-        ax0, ax1 = (3.4, 7.6) if sgn > 0 else (-7.6, -3.4)
-        bx0, bx1 = (6.6, 8.9) if sgn > 0 else (-8.9, -6.6)
-        cx0, cx1 = (7.2, 10.6) if sgn > 0 else (-10.6, -7.2)
-        dx0, dx1 = (9.2, 11.4) if sgn > 0 else (-11.4, -9.2)
-        sx0, sx1 = (3.1, 4.9) if sgn > 0 else (-4.9, -3.1)
-        wb.add_cube(f"quillon_arm_{side}", "crossguard", [ax0, 14.5, -1.25], [ax1, 16.5, 1.25], "oiled_iron", origin=[sgn * 3.8, 15.4, 0], rot=[0, 0, sgn * 14.0])
-        wb.add_cube(f"quillon_band_{side}", "crossguard", [bx0, 15.1, -1.35], [bx1, 17.3, 1.35], "tarnished_gold", origin=[sgn * 7.6, 16.2, 0], rot=[0, 0, sgn * 24.0])
-        wb.add_cube(f"quillon_horn_{side}", "crossguard", [cx0, 16.0, -1.05], [cx1, 19.6, 1.05], "oiled_iron", origin=[sgn * 8.2, 16.6, 0], rot=[0, 0, sgn * 24.0])
-        wb.add_cube(f"quillon_tip_{side}", "crossguard", [dx0, 19.0, -0.78], [dx1, 21.8, 0.78], "oiled_iron", origin=[sgn * 10.1, 19.4, 0], rot=[0, 0, sgn * 36.0])
-        wb.add_cube(f"quillon_spur_{side}", "crossguard", [sx0, 12.6, -0.88], [sx1, 14.7, 0.88], "oiled_iron", origin=[sgn * 3.9, 14.4, 0], rot=[0, 0, -sgn * 22.0])
+    horn = [
+        ("quillon_arm", "iron", 2.9, 0.0, 2.2, 1.20, 0.4, True),
+        ("quillon_collar_a", "gold", 0.25, 10.0, 2.8, 1.38, 0.25, False),
+        ("quillon_collar_b", "gold", 0.50, 10.0, 2.45, 1.28, 0.50, False),
+        ("quillon_mid", "iron", 2.7, 20.0, 1.75, 0.98, 0.3, True),
+        ("quillon_collar_c", "gold", 0.22, 31.0, 2.2, 1.14, 0.22, False),
+        ("quillon_collar_d", "gold", 0.43, 31.0, 1.95, 1.06, 0.43, False),
+        ("quillon_horn", "iron", 2.3, 42.0, 1.30, 0.80, 0.3, True),
+        ("quillon_tip", "iron", 1.7, 62.0, 0.92, 0.60, 0.25, True),
+        ("quillon_point", "iron", 1.0, 78.0, 0.56, 0.42, 0.2, True),
+    ]
+    spur = [("quillon_spur", "iron", 1.9, -60.0, 1.05, 0.78, 0.3, True)]
+    for tag, sgn in (("L", 1.0), ("R", -1.0)):
+        chain(wb, "crossguard", tag, sgn, (2.9, 16.8), horn)
+        chain(wb, "crossguard", tag, sgn, (2.5, 15.1), spur)
 
-    # --- 4. Recessed Gothic Ricasso + Heroic 51 BB Forged Runeblade w/ Distal Taper ---
-    wb.add_cube("ricasso_core", "blade", [-3.2, 16.6, -1.05], [3.2, 20.6, 1.05], "oiled_iron")
-    wb.add_cube("ricasso_cheek_L", "blade", [1.35, 16.8, -1.32], [3.55, 20.4, 1.32], "oiled_iron")
-    wb.add_cube("ricasso_cheek_R", "blade", [-3.55, 16.8, -1.32], [-1.35, 20.4, 1.32], "oiled_iron")
-    wb.add_cube("ricasso_rune_slot", "blade", [-1.15, 17.2, -1.18], [1.15, 20.0, 1.18], "oiled_iron", face_styles=gem_fs, min_face_px={"south": (6, 7), "north": (6, 7)})
+    # --- 4. Stepped ricasso + 40-deg gothic plunge-grind blade shoulders (bridging +-2.95 -> +-4.15) ---
+    wb.add_cube("ricasso_collar", "blade", [-3.30, 18.30, -1.32], [3.30, 19.10, 1.32], "gold")
+    wb.add_cube("ricasso_core", "blade", [-2.75, 19.00, -1.12], [2.75, 22.40, 1.12], "ricasso")
+    wb.add_cube("ricasso_cheek_L", "blade", [2.35, 19.04, -1.24], [2.95, 22.30, 1.24], "iron")
+    wb.add_cube("ricasso_cheek_R", "blade", [-2.95, 19.04, -1.24], [-2.35, 22.30, 1.24], "iron")
+    shoulder = [("blade_shoulder", "iron", 1.68, 40.0, 0.84, 0.86, 0.40, True)]
+    for tag, sgn in (("L", 1.0), ("R", -1.0)):
+        chain(wb, "blade", tag, sgn, (2.60, 21.60), shoulder)
 
-    # Central glowing carved gothic rune fuller channel (naturally 10x48 px at ppu=2.10!)
-    wb.add_cube("blade_core_spine", "blade", [-1.70, 20.4, -0.82], [1.70, 40.2, 0.82], "oiled_iron", face_styles=fuller_fs, min_face_px={"south": (10, 48), "north": (10, 48)})
+    # --- 5. Slimmer heroic diamond cross-section blade (lower +-4.15 -> upper +-3.65, zero coplanar faces) ---
+    wb.add_cube("blade_fuller", "blade", [-1.74, 22.20, -0.40], [1.74, 46.90, 0.40], "fuller",
+                min_px={"south": (9, 52), "north": (9, 52)})
+    # Recessed dark-iron V-chevron backing behind the converging 26.5-deg tip bevels (Y=46.8..50.0)
+    wb.add_cube("blade_fuller_chevron", "blade", [-1.48, 46.80, -0.38], [1.48, 48.95, 0.38], "fuller_floor")
+    wb.add_cube("blade_fuller_apex", "blade", [-0.50, 48.85, -0.36], [0.50, 50.00, 0.36], "fuller_floor")
 
-    # Lower blade half (Y=20.4..30.0)
-    wb.add_cube("blade_bevel_lo_L", "blade", [1.65, 20.4, -0.74], [3.55, 30.2, 0.74], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_bevel_lo_R", "blade", [-3.55, 20.4, -0.74], [-1.65, 30.2, 0.74], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_ridge_lo_L", "blade", [3.45, 20.4, -0.50], [4.15, 30.2, 0.50], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_ridge_lo_R", "blade", [-4.15, 20.4, -0.50], [-3.45, 30.2, 0.50], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("cutting_edge_lo_L", "blade", [4.05, 20.6, -0.24], [4.72, 30.2, 0.24], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("cutting_edge_lo_R", "blade", [-4.72, 20.6, -0.24], [-4.05, 30.2, 0.24], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_mid_clamp", "blade", [-4.25, 29.2, -1.04], [4.25, 30.8, 1.04], "oiled_iron")
+    lower = (
+        ("blade_bevel_lo", 1.70, 2.85, 22.00, 34.90, 0.76),
+        ("blade_ridge_lo", 2.80, 3.60, 22.15, 34.82, 0.52),
+        ("cutting_edge_lo", 3.55, 4.15, 22.32, 34.74, 0.28),
+    )
+    upper = (
+        ("blade_bevel_hi", 1.70, 2.65, 35.02, 46.85, 0.66),
+        ("blade_ridge_hi", 2.60, 3.25, 35.10, 46.75, 0.46),
+        ("cutting_edge_hi", 3.20, 3.65, 35.18, 46.65, 0.24),
+    )
+    for parts in (lower, upper):
+        for name, xa, xb, y0, y1, z in parts:
+            wb.add_cube(name + "_L", "blade", [xa, y0, -z], [xb, y1, z], "blade")
+            wb.add_cube(name + "_R", "blade", [-xb, y0, -z], [-xa, y1, z], "blade")
 
-    # Upper blade half with distal thickness taper (Y=30.0..40.2)
-    wb.add_cube("blade_bevel_hi_L", "blade", [1.60, 30.0, -0.60], [3.08, 40.0, 0.60], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_bevel_hi_R", "blade", [-3.08, 30.0, -0.60], [-1.60, 40.0, 0.60], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_ridge_hi_L", "blade", [2.95, 29.8, -0.40], [3.62, 39.8, 0.40], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_ridge_hi_R", "blade", [-3.62, 29.8, -0.40], [-2.95, 39.8, 0.40], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("cutting_edge_hi_L", "blade", [3.50, 30.0, -0.20], [4.08, 39.4, 0.20], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("cutting_edge_hi_R", "blade", [-4.08, 30.0, -0.20], [-3.50, 39.4, 0.20], "honed_blade", face_styles=bevel_fs)
-    wb.add_cube("blade_upper_clamp", "blade", [-3.25, 39.8, -0.86], [3.25, 41.2, 0.86], "oiled_iron")
+    # Mid-blade clamp: strictly wider than upper edge (+-3.65) and staggered in X/Y/Z from lower edge (+-4.15)
+    wb.add_cube("blade_mid_clamp", "blade", [-3.94, 33.90, -0.98], [3.94, 35.70, 0.98], "iron")
+    wb.add_cube("blade_mid_clamp_rim", "blade", [-4.45, 34.25, -0.82], [4.45, 35.35, 0.82], "iron")
+    wb.add_cube("blade_mid_keystone", "blade", [-1.05, 34.18, -1.10], [1.05, 35.42, 1.10], "gold")
+    clamp_spur = [("blade_clamp_spur", "iron", 1.32, -28.0, 0.76, 0.48, 0.25, True)]
+    for tag, sgn in (("L", 1.0), ("R", -1.0)):
+        chain(wb, "blade", tag, sgn, (4.25, 34.80), clamp_spur)
 
-    # Zero-Z-Fighting World-Symmetric 45-Deg Diamond Spear-Point Tip (slimmed taper -> zero back shelf!)
-    wb.add_cube("blade_taper_upper", "blade", [-2.45, 40.8, -0.48], [2.45, 45.0, 0.48], "honed_blade", face_styles=tip_fs)
-    wb.add_cube("blade_tip_edge_L", "blade", [0.65, 41.0, -0.26], [2.65, 46.8, 0.26], "honed_blade", origin=[2.45, 41.0, 0], rot=[0, 0, 18.0], face_styles=bevel_fs)
-    wb.add_cube("blade_tip_edge_R", "blade", [-2.65, 41.0, -0.26], [-0.65, 46.8, 0.26], "honed_blade", origin=[-2.45, 41.0, 0], rot=[0, 0, -18.0], face_styles=bevel_fs)
-    wb.add_cube("blade_tip_diamond", "blade", [-1.75, 44.4, -0.38], [1.75, 47.9, 0.38], "honed_blade", origin=[0, 46.15, 0], rot=[0, 0, 45.0], face_styles=tip_fs)
-    wb.add_cube("blade_tip_apex", "blade", [-1.05, 47.1, -0.22], [1.05, 49.2, 0.22], "honed_blade", origin=[0, 48.15, 0], rot=[0, 0, 45.0], face_styles=tip_fs)
+    # --- 6. True acute 26.5-deg gothic greatsword point (~7.4 BB tall, zero shelf, zero overhang) ---
+    # Each L/R angled strip pivots on its outer-base corner (x_out, y_s), rotates +-26.5 deg inward,
+    # and stops at t_max = x_out/sin(a) - w_bar*cot(2a) so its top-inner corner lands flush on the
+    # opposite outer bevel line (zero rabbit ears!). L and R stagger by 0.01 BB in Z (zero Z-fighting).
+    tip_deg = 26.5
+    sa = math.sin(math.radians(tip_deg))
+    ca = math.cos(math.radians(tip_deg))
+    cot2a = 1.0 / math.tan(math.radians(2.0 * tip_deg))
+    tip_layers = (
+        ("blade_tip_edge", "tip_edge", 3.65, 46.65, 0.48, 0.22, 0.21),
+        ("blade_tip_ridge", "tip_ridge", 3.25, 46.75, 0.72, 0.44, 0.43),
+        ("blade_tip_bevel", "tip_bevel", 2.65, 46.85, 1.05, 0.64, 0.63),
+    )
+    for base_name, style, x_out, y_s, w_bar, z_l, z_r in tip_layers:
+        t_len = x_out / sa - w_bar * cot2a
+        wb.add_cube(base_name + "_L", "blade",
+                    [x_out - w_bar, y_s, -z_l], [x_out, y_s + t_len, z_l],
+                    style, origin=[x_out, y_s, 0.0], rot=[0.0, 0.0, tip_deg])
+        wb.add_cube(base_name + "_R", "blade",
+                    [-x_out, y_s, -z_r], [-(x_out - w_bar), y_s + t_len, z_r],
+                    style, origin=[-x_out, y_s, 0.0], rot=[0.0, 0.0, -tip_deg])
+
+    # Flush 45-deg micro-caps sealing the tiny converged crown of each 26.5-deg tier (strictly recessed in Z)
+    for cap_name, x_out, y_s, w_bar, z_cap in (
+        ("blade_tip_apex", 3.65, 46.65, 0.48, 0.19),
+        ("blade_tip_ridge_cap", 3.25, 46.75, 0.72, 0.41),
+        ("blade_tip_bevel_cap", 2.65, 46.85, 1.05, 0.60),
+    ):
+        t_len = x_out / sa - w_bar * cot2a
+        x_top = x_out - t_len * sa
+        y_top = y_s + t_len * ca
+        # Half-diagonal d = 2 * x_top places the 45-deg upper edge flush through (+-x_top, y_top)
+        # with peak at y_top + x_top (strictly inside the 26.5-deg wedge!).
+        d = 2.0 * x_top
+        s = d / math.sqrt(2.0)
+        yc = y_top - x_top
+        wb.add_cube(cap_name, "blade", [-s, yc - s, -z_cap], [s, yc + s, z_cap],
+                    "tip_cap", origin=[0.0, yc, 0.0], rot=rz45)
 
     animations = [
         {
             "uuid": uid("anim.idle"), "name": "idle", "loop": "loop", "length": 2.4,
-            "animators": {
-                g_hilt: {"name": "hilt", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(1.2, 2.5, 4.0, 1.5), kf_rot(2.4, 0, 0, 0)]},
-            },
+            "animators": {g_hilt: {"name": "hilt", "type": "bone", "keyframes": [
+                kf_rot(0.0, 0, 0, 0), kf_rot(0.6, 1.5, 3.0, -1.2), kf_rot(1.2, 0, 6.0, 0),
+                kf_rot(1.8, -1.5, 3.0, 1.2), kf_rot(2.4, 0, 0, 0)]}},
         },
         {
-            "uuid": uid("anim.cleave"), "name": "cleave_arc", "loop": "loop", "length": 1.6,
-            "animators": {
-                g_hilt: {"name": "hilt", "type": "bone", "keyframes": [kf_rot(0.0, 0, 0, 0), kf_rot(0.5, -55.0, 0, -18.0), kf_rot(0.9, 68.0, 0, 24.0), kf_rot(1.6, 0, 0, 0)]},
-            },
+            "uuid": uid("anim.heavy_cleave"), "name": "heavy_cleave", "loop": "loop", "length": 1.8,
+            "animators": {g_hilt: {"name": "hilt", "type": "bone", "keyframes": [
+                kf_rot(0.0, 0, 0, 0), kf_rot(0.5, -62.0, 0, 14.0), kf_rot(0.68, -70.0, 0, 16.0),
+                kf_rot(0.86, 78.0, 0, -18.0), kf_rot(1.1, 70.0, 0, -14.0), kf_rot(1.8, 0, 0, 0)]}},
         },
     ]
 
-    save_png(tex_dir / "albedo.png", wb.atlas.albedo, is_srgb=True)
-    save_png(tex_dir / "normal.png", wb.atlas.normal, is_srgb=False)
-    save_png(tex_dir / "roughness.png", wb.atlas.rough, is_srgb=False)
-    save_png(tex_dir / "metallic.png", wb.atlas.metal, is_srgb=False)
-    save_png(tex_dir / "height.png", wb.atlas.height, is_srgb=False)
-    save_png(tex_dir / "emissive.png", wb.atlas.emissive, is_srgb=True)
+    at = wb.atlas
+    save_png(tex_dir / "albedo.png", at.albedo, True)
+    save_png(tex_dir / "normal.png", at.normal, False)
+    save_png(tex_dir / "roughness.png", at.rough, False)
+    save_png(tex_dir / "metallic.png", at.metal, False)
+    save_png(tex_dir / "height.png", at.height, False)
+    save_png(tex_dir / "emissive.png", at.emissive, True)
 
     doc = {
         "meta": {"format_version": "4.10", "model_format": "free", "box_uv": False},
@@ -751,7 +893,10 @@ def build_soulfire_runeblade(out_dir: Path) -> None:
     }
     bb_path = out_dir / "soulfire_runeblade.bbmodel"
     bb_path.write_text(json.dumps(doc, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"[soulfire_runeblade v4 De-AI] wrote {bb_path} (elements={len(wb.elements)}, groups={len(wb.group_order)}, 512x512)")
+    n_rot = sum(1 for e in wb.elements if any(abs(a) > 1e-4 for a in e["rotation"]))
+    print("[soulfire_runeblade v5.1] wrote " + str(bb_path) + " elements=" + str(len(wb.elements))
+          + " rotated=" + str(n_rot) + " atlas_rows_used=" + str(at.cy + at.row_h) + " cleanup_edits=" + str(at.edits)
+          + " " + ",".join(at.edit_log))
 
 
 def main() -> None:
