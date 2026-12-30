@@ -1,0 +1,24 @@
+# Heavy datasets, images, renders, archives, and model checkpoints (upload to HF / Colab, not GitHub)
+data/images/
+data/raw_dumps/
+data/train_sft.jsonl
+data/val_sft.jsonl
+*.tar.gz
+*.zip
+*.blend
+*.blend1
+*.glb
+*.exr
+pilot_assets/*/renders/
+pilot_assets/*/.work/
+pilot_assets/*/v[0-9]/
+pilot_assets/*/v[0-9][0-9]/
+outputs/
+hf_models/
+
+# Python / OS noise
+__pycache__/
+*.py[cod]
+.DS_Store
+.env
+*.token

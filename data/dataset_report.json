@@ -1,0 +1,62 @@
+{
+  "total_clean_samples": 818,
+  "train_samples": 751,
+  "val_samples": 67,
+  "multimodal_samples": 706,
+  "text_only_samples": 112,
+  "unique_assets_total": 75,
+  "val_holdout_assets": [
+    "blocks/pack_j_windward_landmarks",
+    "endemic/sandstar",
+    "endemic/tracktail_lizard",
+    "gathering/honey_hive",
+    "gathering/mining_outcrop",
+    "npcs/armor_hope_wilds",
+    "small_monsters/baunos"
+  ],
+  "unique_images_kept": 1252,
+  "images_total_mb": 377.35,
+  "images_pruned": 0,
+  "track_summary": {
+    "track_a": 117,
+    "track_b": 233,
+    "track_c": 132,
+    "track_d": 194,
+    "track_e": 122,
+    "track_f": 20
+  },
+  "track_detailed": {
+    "track_a_neon_critique": 117,
+    "track_b_codex_multimodal_rework": 219,
+    "track_b_codex_modeling_turn": 14,
+    "track_c_golden_sculpt": 48,
+    "track_c_golden_pbr_anim": 45,
+    "track_c_golden_seal_qa": 39,
+    "track_d_synthetic_orphan_single_pixels": 15,
+    "track_d_synthetic_floating_detached_part": 15,
+    "track_d_synthetic_cement_pillar_inflation": 17,
+    "track_d_synthetic_muddy_unshifted_flat_ramp": 22,
+    "track_d_synthetic_missing_anim_name_and_position_track": 18,
+    "track_d_synthetic_voxel_stair_stepping": 17,
+    "track_d_synthetic_wrong_joint_pivot_scissor_gap": 20,
+    "track_d_synthetic_flat_paper_depth": 15,
+    "track_d_synthetic_texel_density_clash": 11,
+    "track_d_synthetic_pillow_shading_dark_cage": 11,
+    "track_d_synthetic_checkerboard_2x2_noise": 15,
+    "track_d_synthetic_flat_boxy_dead_face": 18,
+    "track_e_blockbench_mcp_real": 55,
+    "track_e_blockbench_mcp_authoring": 67,
+    "track_f_pilot_text_to_3d": 5,
+    "track_f_pilot_neon_critique": 5,
+    "track_f_pilot_ab_rework": 5,
+    "track_f_pilot_ab_verify": 5
+  },
+  "rejected_counts": {},
+  "approx_tokens_p50_p90_p99_max": [
+    2451,
+    5896,
+    10001,
+    12596
+  ],
+  "security_leaks_found": 0
+}
