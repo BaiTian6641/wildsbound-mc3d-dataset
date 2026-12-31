@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Deterministic RLVR / GRPO reward verifier (v2 · Dual-Mode Albedo + LabPBR 1.3 + Cutout Planes).
+"""Deterministic RLVR / GRPO reward verifier (v3 · Dual-Mode Albedo + LabPBR 1.3 + Anti-AI Craft Gates).
 
-Supports both frozen v2.0 texture modes:
+Supports both frozen v2.0 texture modes and both Route A (standalone) and Route B (`import mc3d_craft`):
   - `albedo_only`: MC Dungeons / Cobblemon vanilla hand-painted single-Albedo (+ contact AO,
-                   hue-shifted non-muddy ramps, hard binary alpha {0,255} on cutout planes)
+                   hue-shifted non-muddy ramps, hard binary alpha {0,255} on cutout planes,
+                   anti-gradient/1D-stripe guard)
   - `labpbr_6ch`:  Wildsbound 6-channel LabPBR 1.3 (`albedo/normal/roughness/metallic/height/emissive`)
-                   compiled & verified by `compile_bbmodel.py` + `verify_compiler.py`
+                   compiled & verified by `compile_bbmodel.py` + `verify_compiler.py` +
+                   sRGB chunk tagging, unit normals, metallic-mud cap, roughness contrast,
+                   emissive-into-metal moat isolation, whole-atlas gutter hygiene, and anti-gradient guard.
 
 Topology contract (90% rotated cubes + up to 10-15% hard-alpha cutout planes):
   - Rejects complex arbitrary meshes (`meshes > 0` unless flat cutout plane)
@@ -19,6 +22,7 @@ import argparse
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -67,6 +71,21 @@ def _boxes_overlap_with_margin(a: tuple[list[float], list[float]], b: tuple[list
     return True
 
 
+def _has_srgb_chunk(png_path: Path) -> bool:
+    data = png_path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return False
+    pos = 8
+    while pos + 8 <= len(data):
+        length, ctype = struct.unpack(">I4s", data[pos : pos + 8])
+        if ctype == b"sRGB":
+            return True
+        if ctype == b"IEND":
+            break
+        pos += 12 + length
+    return False
+
+
 def _singles_count(rgb: np.ndarray) -> int:
     if rgb.shape[0] < 2 or rgb.shape[1] < 2:
         return 0
@@ -86,6 +105,154 @@ def _checker_count(rgb: np.ndarray) -> int:
     key = (rgb[:, :, 0].astype(np.int32) << 16) | (rgb[:, :, 1].astype(np.int32) << 8) | rgb[:, :, 2].astype(np.int32)
     p, q, r, s = key[:-1, :-1], key[:-1, 1:], key[1:, :-1], key[1:, 1:]
     return int(((p == s) & (q == r) & (p != q)).sum())
+
+
+def _is_linear_ramp(L: np.ndarray) -> bool:
+    """True if face luma is a pure 2D affine ramp (continuous R^2 >= 0.90 OR quantized interior >= 88%)."""
+    h, w = L.shape
+    if float(L.max() - L.min()) < 4.0:
+        return False
+    yy, xx = np.indices((h, w), dtype=np.float64)
+    A = np.stack([yy.ravel(), xx.ravel(), np.ones(h * w, dtype=np.float64)], axis=1)
+    yv = L.ravel()
+    coef, *_ = np.linalg.lstsq(A, yv, rcond=None)
+    ss_res = float(((yv - A @ coef) ** 2).sum())
+    ss_tot = float(((yv - yv.mean()) ** 2).sum())
+    r2 = (1.0 - ss_res / ss_tot) if ss_tot > 1e-8 else 0.0
+    if r2 >= 0.90:
+        return True
+
+    Li = L[1:-1, 1:-1]
+    hi, wi = Li.shape
+    if hi >= 4 and wi >= 4:
+        yvi = Li.ravel()
+        ul = np.unique(np.round(yvi, 2))
+        if len(ul) >= 3 and float(yvi.max() - yvi.min()) >= 4.0:
+            yyi, xxi = np.indices((hi, wi), dtype=np.float64)
+            Ai = np.stack([yyi.ravel(), xxi.ravel(), np.ones(hi * wi, dtype=np.float64)], axis=1)
+            ci, *_ = np.linalg.lstsq(Ai, yvi, rcond=None)
+            predi = Ai @ ci
+            snapped = ul[np.argmin(np.abs(predi[:, None] - ul[None, :]), axis=1)]
+            if float((np.abs(snapped - np.round(yvi, 2)) < 0.05).mean()) >= 0.88:
+                return True
+    return False
+
+
+def audit_anti_gradient_and_labpbr(
+    doc: dict[str, Any], tex_dir: Path, texture_mode: str
+) -> tuple[float, dict[str, Any], list[str]]:
+    """Anti-gradient/stripe and LabPBR physical-separation penalty gate (prevents Stage-2 GRPO reward hacking)."""
+    errs: list[str] = []
+    alb = np.array(Image.open(tex_dir / "albedo.png").convert("RGBA"))
+    ah, aw = alb.shape[:2]
+    res = doc.get("resolution", {"width": aw, "height": ah})
+    sx, sy = aw / max(1.0, float(res.get("width", aw))), ah / max(1.0, float(res.get("height", ah)))
+
+    owners = np.zeros((ah, aw), dtype=np.uint16)
+    large_faces = linear_ramp_faces = grad_or_stripe = large8_faces = large8_gs = 0
+    em_bleed = 0
+
+    chans: dict[str, np.ndarray] = {"albedo": alb}
+    if texture_mode == "labpbr_6ch":
+        for ch, cmode in (("normal", "RGB"), ("roughness", "L"), ("metallic", "L"), ("height", "L"), ("emissive", "RGB")):
+            chans[ch] = np.array(Image.open(tex_dir / f"{ch}.png").convert(cmode))
+
+    for e in doc.get("elements", []):
+        if e.get("type", "cube") != "cube":
+            continue
+        for f in e.get("faces", {}).values():
+            if not isinstance(f, dict) or "uv" not in f:
+                continue
+            u0, v0, u1, v1 = [float(v) for v in f["uv"]]
+            x0, x1 = max(0, int(round(min(u0, u1) * sx))), min(aw, int(round(max(u0, u1) * sx)))
+            y0, y1 = max(0, int(round(min(v0, v1) * sy))), min(ah, int(round(max(v0, v1) * sy)))
+            if x1 <= x0 or y1 <= y0:
+                continue
+            owners[y0:y1, x0:x1] += 1
+            p_alb = alb[y0:y1, x0:x1]
+            ph, pw = p_alb.shape[:2]
+            if (p_alb[:, :, 3] == 255).all() and ph >= 6 and pw >= 6:
+                large_faces += 1
+                rgb = p_alb[:, :, :3].astype(np.float64)
+                L = (0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]) / 2.55
+                is_hs = (float(L.std()) >= 1.5) and (float((L.std(axis=1) < 1.0).mean()) >= 0.75)
+                is_lr = _is_linear_ramp(L)
+                if is_lr:
+                    linear_ramp_faces += 1
+                if is_hs or is_lr:
+                    grad_or_stripe += 1
+                if ph >= 8 and pw >= 8:
+                    large8_faces += 1
+                    if is_hs or is_lr:
+                        large8_gs += 1
+            if texture_mode == "labpbr_6ch":
+                em = chans["emissive"][y0:y1, x0:x1]
+                me = chans["metallic"][y0:y1, x0:x1]
+                em_m = (em.max(axis=-1) > 25) & (p_alb[:, :, 3] >= 128)
+                if em_m.any():
+                    hi_m = me >= 140
+                    adj = np.zeros_like(hi_m)
+                    if ph > 1:
+                        adj[1:, :] |= hi_m[:-1, :]
+                        adj[:-1, :] |= hi_m[1:, :]
+                    if pw > 1:
+                        adj[:, 1:] |= hi_m[:, :-1]
+                        adj[:, :-1] |= hi_m[:, 1:]
+                    em_bleed += int((em_m & ((me > 20) | adj)).sum())
+
+    lr_pct = round(100.0 * linear_ramp_faces / max(1, large_faces), 1)
+    gs_pct = round(100.0 * grad_or_stripe / max(1, large_faces), 1)
+    lg8_pct = round(100.0 * large8_gs / max(1, large8_faces), 1)
+    meta: dict[str, Any] = {
+        "linear_ramp_pct": lr_pct,
+        "grad_stripe_pct": gs_pct,
+        "large8_grad_stripe_pct": lg8_pct,
+    }
+    penalty = 0.0
+    if lr_pct > 15.0:
+        penalty += 0.06
+        errs.append(f"linear_ramp_pct={lr_pct}% (>15.0%)")
+    if large8_faces >= 10 and lg8_pct > 30.0:
+        penalty += 0.04
+        errs.append(f"large8_grad_stripe_pct={lg8_pct}% (>30.0%)")
+
+    if texture_mode == "labpbr_6ch":
+        used = (owners > 0) & (alb[:, :, 3] >= 128)
+        srgb_ok = (
+            _has_srgb_chunk(tex_dir / "albedo.png")
+            and _has_srgb_chunk(tex_dir / "emissive.png")
+            and not any(_has_srgb_chunk(tex_dir / f"{k}.png") for k in ("normal", "roughness", "metallic", "height"))
+        )
+        nv = chans["normal"][used].astype(np.float64) / 127.5 - 1.0
+        nerr = round(float(np.max(np.abs(np.linalg.norm(nv, axis=-1) - 1.0))), 5) if used.any() else 0.0
+        me = chans["metallic"][used]
+        ro = chans["roughness"][used]
+        mud_pct = round(100.0 * float(((me >= 40) & (me <= 145)).mean()), 2) if used.any() else 0.0
+        r_std = round(float(ro.std()), 2) if used.any() else 0.0
+        meta.update({
+            "srgb_ok": srgb_ok,
+            "normal_unit_err_max": nerr,
+            "metallic_mud_pct": mud_pct,
+            "roughness_std": r_std,
+            "emissive_metal_bleed": em_bleed,
+        })
+        if not srgb_ok:
+            penalty += 0.03
+            errs.append("srgb_tagging_invalid")
+        if nerr > 0.015:
+            penalty += 0.03
+            errs.append(f"normal_unit_err_max={nerr}")
+        if mud_pct > 12.0:
+            penalty += 0.04
+            errs.append(f"metallic_mud_pct={mud_pct}%")
+        if r_std < 6.0:
+            penalty += 0.03
+            errs.append(f"roughness_std={r_std}")
+        if em_bleed > 0:
+            penalty += 0.05
+            errs.append(f"emissive_metal_bleed={em_bleed}")
+
+    return round(penalty, 4), meta, errs
 
 
 def score_albedo_and_texel_coherence(doc: dict[str, Any], albedo_path: Path) -> tuple[float, dict[str, Any], list[str]]:
@@ -147,12 +314,10 @@ def score_albedo_and_texel_coherence(doc: dict[str, Any], albedo_path: Path) -> 
                         b_bright += 1
 
     uv_overlaps = int((owners > 1).sum())
-    # Hard binary alpha check (cutout planes must use 0 or 255, zero blurry semi-alpha fringes)
     alpha_all = im[:, :, 3]
     semi_alpha = int(((alpha_all > 0) & (alpha_all < 255)).sum())
     ppu_ratio = round(float(np.percentile(ppus, 90) / max(1e-3, np.percentile(ppus, 10))), 3) if len(ppus) >= 4 else 1.0
 
-    # Non-muddy hue/chroma check on opaque pixels
     chroma_ok = True
     if used_rgbs:
         all_rgb = np.concatenate(used_rgbs, axis=0)
@@ -260,7 +425,6 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
         pts += 0.03
     if ortho_pct >= 0.55 and multi_pct <= 0.12:
         pts += 0.03
-    # Allow 90% sculpted cubes + up to 15% hard-alpha cutout planes
     if cutout_pct <= 0.15 and 0.04 <= thin_pct <= 0.35:
         pts += 0.03
     if abs(min_y) <= 0.08:
@@ -300,6 +464,7 @@ def evaluate_rollout(
         "r_compile": 0.0,
         "r_audit": 0.0,
         "r_geom": 0.0,
+        "r_craft_penalty": 0.0,
         "errors": [],
     }
 
@@ -321,8 +486,11 @@ def evaluate_rollout(
         out_dir.mkdir(parents=True, exist_ok=True)
         script_path.write_text(code, encoding="utf-8")
 
+        # Allowlist clean-room `import mc3d_craft` (Route B) via VERIFIERS_DIR on PYTHONPATH
+        # while remaining 100% compatible with zero-dependency standalone scripts (Route A).
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "PYTHONPATH": str(VERIFIERS_DIR),
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONNOUSERSITE": "0",
             "TMPDIR": str(tmp_dir),
@@ -388,13 +556,11 @@ def evaluate_rollout(
         breakdown["geom_meta"] = geom_meta
 
         if texture_mode == "albedo_only":
-            # Dual-mode path: single-Albedo MC Dungeons / Cobblemon craft + GeckoLib/bbmodel JSON hygiene
             r_tex, tex_meta, tex_errs = score_albedo_and_texel_coherence(doc, albedo_path)
-            breakdown["r_audit"] = r_tex  # up to 0.40
+            breakdown["r_audit"] = r_tex
             breakdown["tex_meta"] = tex_meta
             breakdown["errors"].extend(tex_errs)
 
-            # Check float precision & loop closure directly (0.25)
             a_cmd = [py, str(VERIFIERS_DIR / "audit_ecology_asset.py"), "--stage", "w1w2", "--bbmodel", str(bb_path)]
             a_res = subprocess.run(a_cmd, capture_output=True, text=True, timeout=timeout_sec)
             c_pts = 0.0
@@ -402,14 +568,15 @@ def evaluate_rollout(
                 c_pts += 0.15
             else:
                 breakdown["errors"].append("w1w2_float_or_mesh_gate_failed")
-            # Loop closure check on animations
             anims = doc.get("animations", [])
             if anims and all(isinstance(a, dict) and a.get("name") for a in anims):
                 c_pts += 0.10
             breakdown["r_compile"] = round(c_pts, 4)
         else:
-            # LabPBR 6-channel full compiler + audit path
-            kind_map = {"weapon": "weapon", "armor": "armor", "prop": "block", "gathering": "entity", "endemic": "entity", "landmark": "block", "mob": "entity", "creature": "entity"}
+            kind_map = {
+                "weapon": "weapon", "armor": "armor", "prop": "block", "gathering": "entity",
+                "endemic": "entity", "landmark": "block", "mob": "entity", "creature": "entity",
+            }
             kind = kind_map.get(category, "entity")
             c_res = subprocess.run(
                 [py, str(VERIFIERS_DIR / "compile_bbmodel.py"), "--input", str(bb_path), "--textures-dir", str(tex_dir),
@@ -461,7 +628,13 @@ def evaluate_rollout(
                 if a_json.get("errors"):
                     breakdown["errors"].extend(a_json["errors"][:5])
 
-        total = breakdown["r_exec"] + breakdown["r_compile"] + breakdown["r_audit"] + breakdown["r_geom"]
+        # Anti-gradient / 1D-stripe & LabPBR physical separation gate (prevents reward hacking)
+        craft_pen, craft_meta, craft_errs = audit_anti_gradient_and_labpbr(doc, tex_dir, texture_mode)
+        breakdown["r_craft_penalty"] = craft_pen
+        breakdown["craft_meta"] = craft_meta
+        breakdown["errors"].extend(craft_errs)
+
+        total = breakdown["r_exec"] + breakdown["r_compile"] + breakdown["r_audit"] + breakdown["r_geom"] - craft_pen
         breakdown["reward"] = round(min(1.0, max(0.0, total)), 4)
         return breakdown
 
