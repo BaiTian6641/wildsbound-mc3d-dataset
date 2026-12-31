@@ -77,13 +77,48 @@ scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "None"
 scene.view_settings.exposure = 0.0
 
-# Neutral dark-slate studio world
+# Studio world: crisp dark-slate camera backdrop + glossy softbox horizon/zenith dome for LabPBR conductors
 world = bpy.data.worlds.new("StudioWorld")
 scene.world = world
 world.use_nodes = True
-bg = world.node_tree.nodes.get("Background")
-bg.inputs["Color"].default_value = (0.045, 0.052, 0.068, 1.0)
-bg.inputs["Strength"].default_value = 0.55
+wnt = world.node_tree
+wnt.nodes.clear()
+w_out = wnt.nodes.new("ShaderNodeOutputWorld")
+w_lp = wnt.nodes.new("ShaderNodeLightPath")
+w_tc = wnt.nodes.new("ShaderNodeTexCoord")
+w_sep = wnt.nodes.new("ShaderNodeSeparateXYZ")
+w_ramp = wnt.nodes.new("ShaderNodeValToRGB")
+w_ramp.color_ramp.elements[0].position = 0.34
+w_ramp.color_ramp.elements[0].color = (0.05, 0.06, 0.08, 1.0)
+e_hor = w_ramp.color_ramp.elements.new(0.52)
+e_hor.color = (0.50, 0.56, 0.66, 1.0)
+w_ramp.color_ramp.elements[1].position = 0.76
+w_ramp.color_ramp.elements[1].color = (0.96, 0.94, 0.89, 1.0)
+
+bg_cam = wnt.nodes.new("ShaderNodeBackground")
+bg_cam.inputs["Color"].default_value = (0.045, 0.052, 0.068, 1.0)
+bg_cam.inputs["Strength"].default_value = 1.0
+
+bg_diff = wnt.nodes.new("ShaderNodeBackground")
+bg_diff.inputs["Color"].default_value = (0.14, 0.16, 0.21, 1.0)
+bg_diff.inputs["Strength"].default_value = 0.55
+
+bg_gloss = wnt.nodes.new("ShaderNodeBackground")
+bg_gloss.inputs["Strength"].default_value = 1.45
+
+mix_gi = wnt.nodes.new("ShaderNodeMixShader")
+mix_cam = wnt.nodes.new("ShaderNodeMixShader")
+
+wnt.links.new(w_tc.outputs["Generated"], w_sep.inputs["Vector"])
+wnt.links.new(w_sep.outputs["Z"], w_ramp.inputs["Fac"])
+wnt.links.new(w_ramp.outputs["Color"], bg_gloss.inputs["Color"])
+wnt.links.new(w_lp.outputs["Is Glossy Ray"], mix_gi.inputs["Fac"])
+wnt.links.new(bg_diff.outputs["Background"], mix_gi.inputs[1])
+wnt.links.new(bg_gloss.outputs["Background"], mix_gi.inputs[2])
+wnt.links.new(w_lp.outputs["Is Camera Ray"], mix_cam.inputs["Fac"])
+wnt.links.new(mix_gi.outputs["Shader"], mix_cam.inputs[1])
+wnt.links.new(bg_cam.outputs["Background"], mix_cam.inputs[2])
+wnt.links.new(mix_cam.outputs["Shader"], w_out.inputs["Surface"])
 
 def load_img(path, colorspace="sRGB"):
     if not path.is_file():
@@ -214,14 +249,14 @@ def make_flame_lit_mat():
     return mat
 
 # Face vertex orders in BB cube corner indices (outward CCW in right-handed BB/Blender space)
-# Each face: (c0, c1, c2, c3) mapped to UV corners [(u0, v0_top), (u1, v0_top), (u1, v1_bot), (u0, v1_bot)]
+# Traverse bottom-left, bottom-right, top-right, top-left in texture space.
 FACE_DEFS = {
-    "south": ((0, 1, 1), (1, 1, 1), (1, 0, 1), (0, 0, 1)),  # +Z front (seen from +Z looking -Z: top-left=(0,1,1), top-right=(1,1,1))
-    "north": ((1, 1, 0), (0, 1, 0), (0, 0, 0), (1, 0, 0)),  # -Z back
-    "east":  ((1, 1, 1), (1, 1, 0), (1, 0, 0), (1, 0, 1)),  # +X right
-    "west":  ((0, 1, 0), (0, 1, 1), (0, 0, 1), (0, 0, 0)),  # -X left
-    "up":    ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),  # +Y top
-    "down":  ((0, 0, 1), (1, 0, 1), (1, 0, 0), (0, 0, 0)),  # -Y bottom
+    "south": ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1)),
+    "north": ((1, 0, 0), (0, 0, 0), (0, 1, 0), (1, 1, 0)),
+    "east": ((1, 0, 1), (1, 0, 0), (1, 1, 0), (1, 1, 1)),
+    "west": ((0, 0, 0), (0, 0, 1), (0, 1, 1), (0, 1, 0)),
+    "up": ((0, 1, 1), (1, 1, 1), (1, 1, 0), (0, 1, 0)),
+    "down": ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)),
 }
 
 def build_group_pose_transforms():
@@ -339,10 +374,10 @@ def build_asset_mesh(name, mat, x_offset=0.0, name_filter=None):
             f.smooth = False
             u0, v0, u1, v1 = [float(x) for x in finfo["uv"]]
             uvs = [
-                (u0 / res_w, 1.0 - v0 / res_h),
-                (u1 / res_w, 1.0 - v0 / res_h),
-                (u1 / res_w, 1.0 - v1 / res_h),
                 (u0 / res_w, 1.0 - v1 / res_h),
+                (u1 / res_w, 1.0 - v1 / res_h),
+                (u1 / res_w, 1.0 - v0 / res_h),
+                (u0 / res_w, 1.0 - v0 / res_h),
             ]
             for loop, uv in zip(f.loops, uvs):
                 loop[uv_layer].uv = uv
@@ -384,9 +419,9 @@ zs = [p[2] for p in pts]
 cx, cy, cz = (min(xs) + max(xs)) / 2.0, (min(ys) + max(ys)) / 2.0, (min(zs) + max(zs)) / 2.0
 span = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs), 0.75)
 
-# Optional unlit twin positioned far away (+15m X) for clean Unlit hero shot in dual mode
+# Optional unlit twin positioned far away (+15m X) for clean Unlit hero shot in dual/labpbr 6-view modes
 unlit_offset = max(12.0, span * 8.0)
-if render_mode == "dual":
+if render_mode in ("dual", "labpbr"):
     unlit_mat = make_unlit_mat()
     build_asset_mesh("Asset_Unlit", unlit_mat, x_offset=unlit_offset)
 
@@ -400,21 +435,29 @@ gbsdf.inputs["Base Color"].default_value = (0.09, 0.10, 0.12, 1.0)
 gbsdf.inputs["Roughness"].default_value = 0.88
 ground.data.materials.append(gmat)
 
-# Three-point studio rig
-def add_light(name, ltype, energy, loc, rot_deg, size=2.0, color=(1.0, 1.0, 1.0)):
-    ld = bpy.data.lights.new(name, type=ltype)
+# Five-light target-tracked studio & specular softbox rig (strictly aimed at target_main)
+def add_aimed_area_light(name, energy, loc, target, size=2.0, color=(1.0, 1.0, 1.0)):
+    ld = bpy.data.lights.new(name, type="AREA")
     ld.energy = energy
     ld.color = color
-    if ltype == "AREA":
-        ld.size = size
+    ld.size = size
     lo = bpy.data.objects.new(name, ld)
     lo.location = loc
-    lo.rotation_euler = tuple(math.radians(a) for a in rot_deg)
+    direction = Vector(target) - lo.location
+    lo.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     scene.collection.objects.link(lo)
 
-add_light("KeyLight", "AREA", 95.0 * (span ** 2), (cx + span * 2.1, cy - span * 2.2, cz + span * 2.4), (52, 0, 42), size=span * 1.4, color=(1.0, 0.96, 0.90))
-add_light("FillLight", "AREA", 32.0 * (span ** 2), (cx - span * 2.4, cy - span * 1.6, cz + span * 1.1), (68, 0, -56), size=span * 2.0, color=(0.82, 0.90, 1.0))
-add_light("RimLight", "AREA", 55.0 * (span ** 2), (cx - span * 1.2, cy + span * 2.5, cz + span * 1.9), (60, 0, -155), size=span * 1.2, color=(0.90, 0.95, 1.0))
+target_main = (cx, cy, cz)
+# 1. Warm front-right key light
+add_aimed_area_light("KeyLight", 110.0 * (span ** 2), (cx + span * 2.1, cy - span * 2.2, cz + span * 2.2), target_main, size=span * 1.45, color=(1.0, 0.96, 0.90))
+# 2. High-intensity overhead specular softbox (drives unmistakable metallic sheen on crowns, pauldrons & blades)
+add_aimed_area_light("TopSoftbox", 135.0 * (span ** 2), (cx + span * 0.55, cy - span * 0.85, cz + span * 2.95), target_main, size=span * 2.5, color=(1.0, 0.98, 0.94))
+# 3. Cool front-left fill light
+add_aimed_area_light("FillLight", 44.0 * (span ** 2), (cx - span * 2.45, cy - span * 1.65, cz + span * 1.15), target_main, size=span * 2.1, color=(0.82, 0.90, 1.0))
+# 4. Cool back-right (+X/+Y) rim & side-contour light (keeps Side +X and Back -Z crisp & readable, never black!)
+add_aimed_area_light("BackRightRim", 90.0 * (span ** 2), (cx + span * 2.35, cy + span * 1.95, cz + span * 1.75), target_main, size=span * 1.5, color=(0.85, 0.93, 1.0))
+# 5. Subtle back-left rim light for full 360 silhouette separation
+add_aimed_area_light("BackLeftRim", 58.0 * (span ** 2), (cx - span * 1.65, cy + span * 2.45, cz + span * 1.85), target_main, size=span * 1.35, color=(0.88, 0.94, 1.0))
 
 def add_camera(name, target, azim_deg, elev_deg, dist_mult=2.25, lens=55.0):
     cam_d = bpy.data.cameras.new(name)
@@ -433,13 +476,12 @@ def add_camera(name, target, azim_deg, elev_deg, dist_mult=2.25, lens=55.0):
     cam_o.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
     return cam_o
 
-target_main = (cx, cy, cz)
 cam_hero = add_camera("Cam_Hero34", target_main, azim_deg=34, elev_deg=20, dist_mult=2.25)
 add_camera("Cam_Front", target_main, azim_deg=0, elev_deg=6, dist_mult=2.35)
 add_camera("Cam_Side", target_main, azim_deg=90, elev_deg=6, dist_mult=2.35)
 add_camera("Cam_Back", target_main, azim_deg=180, elev_deg=14, dist_mult=2.35)
 add_camera("Cam_Top34", target_main, azim_deg=142, elev_deg=44, dist_mult=2.35)
-if render_mode == "dual":
+if render_mode in ("dual", "labpbr"):
     target_unlit = (cx + unlit_offset, cy, cz)
     add_camera("Cam_Unlit34", target_unlit, azim_deg=34, elev_deg=20, dist_mult=2.25)
 
@@ -482,7 +524,7 @@ def main() -> None:
         if b_res.returncode != 0 or not blend_path.is_file():
             raise RuntimeError(f"Blender scene build failed:\n{b_res.stdout[-800:]}\n{b_res.stderr[-800:]}")
 
-        if args.mode == "dual":
+        if args.mode in ("dual", "labpbr"):
             cams = [
                 ("Cam_Hero34", "3/4 Hero (Cycles Lit)"),
                 ("Cam_Unlit34", "3/4 Unlit (Pure Pixel)"),

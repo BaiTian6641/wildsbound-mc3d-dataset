@@ -1,0 +1,227 @@
+{
+  "version": "v4.1",
+  "version_tag": "v4_1",
+  "created_utc": "2026-12-31T22:07:07Z",
+  "target_model": "nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink",
+  "counts": {
+    "train_sft": 831,
+    "val_sft": 81,
+    "train_dpo": 149,
+    "val_dpo": 21,
+    "rlvr_prompts_v4_1": 423,
+    "blind_exam_10": 10,
+    "blind_spatial_exam": 96,
+    "referenced_images": 838
+  },
+  "sft_by_track": {
+    "train": {
+      "track_a_v2": 45,
+      "track_a_v4_1_visual_critic": 11,
+      "track_a_v4_anticamo_critic": 16,
+      "track_b_v2": 154,
+      "track_b_v4_diff": 25,
+      "track_c_v2": 92,
+      "track_c_v4_1_multistage_w1w2": 2,
+      "track_c_v4_1_w1w2_rig_blockout": 9,
+      "track_c_v4_1_weapon_seal": 1,
+      "track_c_v4_astra_gold": 98,
+      "track_d_v2": 83,
+      "track_d_v4_hardcase": 46,
+      "track_e_v2": 72,
+      "track_e_v4_1_mcp_verified": 2,
+      "track_f_v2": 44,
+      "track_f_v4_1_rework": 4,
+      "track_f_v4_pilot_multiturn": 1,
+      "track_g_v2": 62,
+      "track_h_v2": 64
+    },
+    "val": {
+      "track_a_v2": 2,
+      "track_a_v4_1_visual_critic": 3,
+      "track_a_v4_anticamo_critic": 2,
+      "track_b_v2": 12,
+      "track_b_v4_diff": 2,
+      "track_c_v2": 8,
+      "track_c_v4_1_multistage_w1w2": 1,
+      "track_c_v4_1_w1w2_rig_blockout": 1,
+      "track_c_v4_astra_gold": 4,
+      "track_d_v2": 9,
+      "track_d_v4_hardcase": 4,
+      "track_e_v2": 5,
+      "track_f_v4_1_rework": 1,
+      "track_g_v2": 4,
+      "track_h_spatial_ambiguity": 2,
+      "track_h_spatial_contact": 2,
+      "track_h_spatial_hierarchy": 2,
+      "track_h_spatial_mirror": 2,
+      "track_h_spatial_occlusion": 2,
+      "track_h_spatial_pivot": 2,
+      "track_h_spatial_uv": 2,
+      "track_h_spatial_views": 2,
+      "track_h_v2": 7
+    }
+  },
+  "dpo_by_track": {
+    "train": {
+      "dpo_v4_anticamo_critic": 16,
+      "dpo_v4_anticamo_strategy": 16,
+      "track_d_dpo_cement_pillar_inflation": 7,
+      "track_d_dpo_flat_boxy_dead_face": 6,
+      "track_d_dpo_flat_paper_depth": 7,
+      "track_d_dpo_floating_detached_part": 8,
+      "track_d_dpo_missing_anim_name_and_position_track": 7,
+      "track_d_dpo_texel_density_clash": 7,
+      "track_d_dpo_voxel_stair_stepping": 7,
+      "track_d_dpo_wrong_joint_pivot_scissor_gap": 7,
+      "track_d_v4_dpo_hardcase": 19,
+      "track_g_visual_dpo": 24,
+      "track_v4_1_critic_dpo": 9,
+      "track_v4_1_twin_track_dpo": 9
+    },
+    "val": {
+      "dpo_v4_anticamo_critic": 2,
+      "dpo_v4_anticamo_strategy": 2,
+      "track_d_dpo_cement_pillar_inflation": 1,
+      "track_d_dpo_flat_boxy_dead_face": 1,
+      "track_d_dpo_flat_paper_depth": 1,
+      "track_d_dpo_missing_anim_name_and_position_track": 1,
+      "track_d_dpo_texel_density_clash": 1,
+      "track_d_dpo_voxel_stair_stepping": 1,
+      "track_d_dpo_wrong_joint_pivot_scissor_gap": 1,
+      "track_d_v4_dpo_hardcase": 2,
+      "track_g_visual_dpo": 2,
+      "track_v4_1_critic_dpo": 3,
+      "track_v4_1_twin_track_dpo": 3
+    }
+  },
+  "val_sft_composition": {
+    "track_h_v2_count": 7,
+    "track_h_v2_pct": 8.64,
+    "domain_3d_and_spatial_pct": 91.36
+  },
+  "purification_drops": {
+    "sft": {
+      "track_d_v2_flat_mean_median": 26,
+      "track_d_v2_undef_clean_orphans": 15,
+      "track_d_v2_sand_se_foot": 1,
+      "track_d_v2_comment_stub": 15,
+      "ember_kitsune_duplicate_script": 1,
+      "rig_blockout_static_dup_or_protruding_eyes": 10,
+      "broken_track_e_v4_mcp_mt": 50
+    },
+    "dpo": {
+      "polluted_track_d_dpo_checkerboard_2x2_noise": 8,
+      "polluted_track_d_dpo_muddy_unshifted_flat_ramp": 8,
+      "polluted_track_d_dpo_orphan_single_pixels": 8,
+      "polluted_track_d_dpo_pillow_shading_dark_cage": 8,
+      "sand_se_foot_dpo": 1
+    }
+  },
+  "dpo_length_baseline": {
+    "train": {
+      "wins": 74,
+      "total": 149,
+      "accuracy": 0.4966
+    },
+    "val": {
+      "wins": 11,
+      "total": 21,
+      "accuracy": 0.5238
+    },
+    "by_track": {
+      "dpo_v4_anticamo_critic": {
+        "wins": 9,
+        "total": 18,
+        "accuracy": 0.5
+      },
+      "dpo_v4_anticamo_strategy": {
+        "wins": 9,
+        "total": 18,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_cement_pillar_inflation": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_flat_boxy_dead_face": {
+        "wins": 3,
+        "total": 7,
+        "accuracy": 0.4286
+      },
+      "track_d_dpo_flat_paper_depth": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_floating_detached_part": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_missing_anim_name_and_position_track": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_texel_density_clash": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_voxel_stair_stepping": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_wrong_joint_pivot_scissor_gap": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_v4_dpo_hardcase": {
+        "wins": 11,
+        "total": 21,
+        "accuracy": 0.5238
+      },
+      "track_g_visual_dpo": {
+        "wins": 13,
+        "total": 26,
+        "accuracy": 0.5
+      },
+      "track_v4_1_critic_dpo": {
+        "wins": 6,
+        "total": 12,
+        "accuracy": 0.5
+      },
+      "track_v4_1_twin_track_dpo": {
+        "wins": 6,
+        "total": 12,
+        "accuracy": 0.5
+      }
+    }
+  },
+  "anti_confound_and_isolation": {
+    "cross_stage_zero_asset_leak": true,
+    "shared_train_val_images": 0,
+    "neutral_rendered_twin_track_boards": 14,
+    "twin_track_dpo_ab_balance": {
+      "winner_A": 6,
+      "winner_B": 6
+    },
+    "hardcases_runtime_executed_v3_6": 50,
+    "quarantined_oneshot_textures_in_positive_sft": 0,
+    "verified_multistage_w1w2_creatures": [
+      "frostpaw_fox",
+      "mossback_stagling",
+      "coral_pangolin (val holdout, Route A)"
+    ],
+    "verified_weapon_benchmark": [
+      "dread_halberd (9.5/10, RLVR 0.96)"
+    ],
+    "verified_real_image_mcp_chains": [
+      "waystone_guild_hearth (12-call live-replayed)",
+      "moonveil_ferret (17-call parent-bone verified)"
+    ]
+  }
+}

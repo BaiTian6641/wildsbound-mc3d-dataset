@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-Hans"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wildsbound · MC 资产研究室</title>
+<style>
+:root{--ink:#193936;--muted:#506962;--paper:#f5f4ed;--white:#fffef9;--line:#d4dcd3;--accent:#09685e;--dim:#dbe7df;--hot:#ffbd58;--deep:#102e2e}
+*{box-sizing:border-box}body{margin:0;font:15px/1.65 system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:var(--ink);background:var(--paper)}body,input,button,select{font-family:system-ui,"Noto Sans CJK SC","Microsoft YaHei",sans-serif}
+main,header{max-width:1200px;margin:auto;padding:0 26px}header{display:flex;justify-content:space-between;align-items:center;min-height:88px;gap:12px;border-bottom:1px solid var(--line)}strong,b{font-weight:680}.brand{display:flex;align-items:center;gap:12px;font:bold 18px/1.1 ui-monospace,monospace;letter-spacing:1px}.brand small{font-size:11px;display:block;letter-spacing:2px;margin-top:6px;color:var(--muted)}
+nav,.buttons,.tools,.legend,.row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}button,select,input[type=search]{color:inherit;border:1px solid #b5c6bb;background:var(--white);border-radius:7px;padding:9px 13px;font-size:14px;line-height:1.5}button,select,input[type=range]{cursor:pointer}button:hover{background:var(--dim)}button.sel,.download{color:white;background:var(--accent);border-color:var(--accent)}nav button{border-color:transparent;background:transparent;font-weight:600}nav button.sel{background:var(--deep)}
+h1{font-size:clamp(25px,3.2vw,38px);letter-spacing:-1px;margin:4px 0 6px;line-height:1.3}h2{font-size:20px;line-height:1.4;margin:0 0 15px}p{margin:5px 0 15px}p,small,.tip{color:var(--muted)}.eyebrow,.mono,.id{font-family:ui-monospace,monospace}.eyebrow{font-size:12px;color:var(--accent);font-weight:700;letter-spacing:1.8px}.intro{padding:25px 0 12px}.intro p{max-width:970px}
+.layout{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(315px,1fr);gap:18px;align-items:start}.panel,aside,.source{background:var(--white);border:1px solid var(--line);border-radius:13px}.panel{overflow:hidden}.stage{position:relative;background-color:var(--deep);background-image:linear-gradient(#8cbcac0b 1px,transparent 1px),linear-gradient(90deg,#8cbcac0b 1px,transparent 1px);background-size:24px 24px}.stage canvas{width:100%;display:block;touch-action:none;cursor:grab}.stage canvas:active{cursor:grabbing}.tag,.axes{position:absolute;left:17px;font-size:13px;color:#c6e3db;pointer-events:none}.tag{top:13px}.axes{bottom:12px;color:#a2c6bc;font-size:12px}.legend{gap:14px;padding:11px 16px;justify-content:space-between;font-size:13px}.dot{display:inline-block;width:9px;height:9px;margin:0 6px 0 0}.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:12px}.thumbs button{padding:5px 3px;border:1px solid var(--line);background:var(--white);overflow:hidden;font-size:13px;border-radius:9px}.thumbs button:hover{border-color:var(--accent)}.thumbs canvas{width:100%;display:block}
+aside{padding:21px 22px}aside p,.tip,details{font-size:14px}.row{justify-content:space-between;margin-bottom:4px}input[type=range]{accent-color:var(--accent);width:100%;margin:9px 0 17px}.result{background:#e7f0e9;border-radius:9px;padding:11px 14px;margin:15px 0 12px}.result strong{display:block;font-size:21px}.result small{font-size:13px}.act{font-weight:700;color:var(--accent)}label{font-size:14px}hr{margin:17px 0;border:0;border-top:1px solid var(--line)}summary{cursor:pointer;color:var(--accent);font-weight:650}details p{margin-top:8px;margin-bottom:0}.pad{padding:20px}.samples{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:15px}.samples canvas{display:block;width:100%;image-rendering:pixelated;margin-top:10px;border:1px solid var(--line)}.samples span{font-weight:650}.tools{margin-bottom:15px;gap:10px}.tools input{flex:1;min-width:170px}.tools select{max-width:100%}.links{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.source{padding:15px 17px;overflow-wrap:anywhere}.source a{display:block;color:var(--ink);font-weight:700;line-height:1.45;text-decoration:none;margin:9px 0}.source a:hover{text-decoration:underline;color:var(--accent)}.source p{font-size:14px;margin-bottom:8px}.id{background:var(--dim);color:var(--accent);padding:3px 6px;border-radius:4px;font-size:12px;margin-right:8px}.source small{font-size:12px}.source div:last-child{font-size:12px;color:var(--muted)}footer{margin:30px 0 22px;border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--muted)}[hidden]{display:none!important}.part{color:#97530c;font-weight:650}.space{margin:15px 0}.sub{margin:5px 0 13px;font-size:14px}.numbers{display:grid;grid-template-columns:1fr 1fr;gap:10px}.numbers .result{margin:5px 0}.numbers strong{font:700 23px/1.6 ui-monospace,monospace}.buttons button{padding:6px 11px}.thin{font-size:13px}.active{accent-color:var(--accent)}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1.45fr) minmax(275px,1fr)}aside{padding:17px}.links{grid-template-columns:repeat(2,1fr)}header{flex-wrap:wrap;padding-top:18px;padding-bottom:14px}.brand{font-size:16px}}
+@media(max-width:740px){.layout{display:flex;flex-direction:column}.layout>*{width:100%;min-width:0}.intro{padding-top:18px}main,header{padding-left:14px;padding-right:14px}.stage .axes{font-size:10px;bottom:7px}.stage .tag{font-size:11px;top:7px}.links{grid-template-columns:1fr}nav button{padding:7px 9px;font-size:13px}.thumbs{gap:5px}.thumbs button{font-size:11px}.legend{font-size:12px;gap:6px}.samples{gap:9px;font-size:13px}.pad{padding:13px}}
+</style></head><body>
+<header><div class="brand"><svg width="42" height="42" viewBox="0 0 40 40" aria-hidden="true"><path fill="#17695e" d="m20 1 18 9-18 10L2 10z"/><path fill="#1b413e" d="M2 13l17 9v17L2 30z"/><path fill="#e29a46" d="M38 13l-17 9v17l17-9z"/><path fill="#f5f4ed" d="M9 9h6v3H9zm7-4h6v3h-6zm6 6h6v3h-6z"/></svg><div>WILDSBOUND<small>MC 资产研究室</small></div></div>
+<nav aria-label="切换实验"><button class="sel" data-page="motion">01　空间推理</button><button data-page="tile">02　旋转接缝</button><button data-page="index">03　资料库 · 108</button></nav></header>
+<main>
+<section id="motion">
+<div class="intro"><div class="eyebrow">01 / SPATIAL REASONING</div><h1>抬起翅膀，铃铛会去哪里？</h1><p>先预测，再移动角度。雾港信翼的左翼有一枚铜铃，挂在 +X 一侧。换个观察方向，看看哪块身体会遮住它。</p></div>
+<div class="layout"><div><div class="panel"><div class="stage"><canvas id="view" width="1050" height="585" aria-label="翼兽与关节的实时三维几何示意，可拖动视角"></canvas><span class="tag" id="viewName">斜俯视</span><span class="axes">拖动旋转视角　·　+X 东　+Y 上　+Z 南</span></div>
+<div class="legend"><span><i class="dot" style="background:#df983b"></i>翼端铃</span><span><i class="dot" style="background:#249783"></i>两翼与翼膜</span><span><i class="dot" style="background:#b95061"></i>肩轴与轨迹</span><button id="home">恢复斜俯视</button></div></div>
+<div class="thumbs"><button data-pose="front"><canvas width="330" height="232" id="front"></canvas>北面　−X / Y</button><button data-pose="side"><canvas width="330" height="232" id="side"></canvas>东面　−Z / Y</button><button data-pose="top"><canvas width="330" height="232" id="top"></canvas>俯视　−X / Z</button></div>
+</div><aside><h2>关节实验</h2>
+<div class="row"><label for="angle">肩绕 +Z 轴抬起</label><output id="deg" class="act"></output></div><input id="angle" type="range" min="0" max="90" step="1" value="24">
+<div class="buttons" id="angleQuick"><button data-v="0">展开 0°</button><button data-v="45">半抬 45°</button><button data-v="90">竖起 90°</button></div>
+<hr><div class="buttons" id="anchor"><button data-a="true" class="sel">绑定翼端</button><button data-a="false">误绑世界</button></div>
+<div class="result" aria-live="polite"><small>铃铛世界坐标 · 单位为 1/16 格</small><strong class="mono" id="coords"></strong><div class="thin" id="drift"></div></div>
+<p id="hint"></p><label><input type="checkbox" id="track" class="active" checked> 透视显示肩轴、目标与运动弧</label><hr>
+<details open><summary>可复算的坐标</summary><p>肩 P = (3, 10, 0)，静止翼端 T = (11, 10, 0)。先减去肩的位置，再绕轴旋转，最后加回肩坐标。正确的铃心为 (3 + 8 cos θ, 10 + 8 sin θ, 0)。</p></details>
+<details class="space"><summary>隐藏视图练习</summary><p>关掉标注，从东面观察，再拖到西面。若看不见铃，先比较深度，确认它是否在身体后面。上抬 90° 后检查翼尖在顶视图中是否刚好与肩点重合。</p></details>
+<p class="tip">这是刚性关节的几何教具。真实飞行还需肘腕、翼膜分片、受力和时序验证。</p>
+</aside></div></section>
+<section id="tile" hidden>
+<div class="intro"><div class="eyebrow">02 / TILE ADJACENCY</div><h1>同一圈边，转过来还能接上吗？</h1><p>三张 16×16 练习砖共用外圈。左边固定朝向，右边按相同的母图序列旋转。观察短线在哪里被切断。</p></div>
+<div class="layout"><div class="panel pad"><div class="samples"><div><span>固定方向</span><canvas width="512" height="512" id="fixed"></canvas></div><div><span>按方向组合</span><canvas width="512" height="512" id="mixed"></canvas></div></div>
+<div class="row"><label><input type="checkbox" id="marks" class="active" checked> 红色标出两侧不相等的边缘像素</label><button id="shuffle">换一组排布</button></div>
+<hr><div class="samples" style="grid-template-columns:repeat(3,1fr);margin:0"><div><span>_0　主砖 · 5</span><canvas width="160" height="160" id="v0"></canvas></div><div><span>_1　结构 · 2</span><canvas width="160" height="160" id="v1"></canvas></div><div><span>_2　点缀 · 1</span><canvas width="160" height="160" id="v2"></canvas></div></div>
+</div><aside><h2>只改变边缘协议</h2><div class="buttons" id="rim"><button class="sel" data-r="0">仅同向兼容</button><button data-r="1">四向兼容</button></div><p class="sub" id="rimHelp"></p>
+<div class="row"><label for="rot">允许的方向</label><select id="rot"><option value="4">0、90、180、270°</option><option value="2">0、180°</option><option value="1">仅 0°</option></select></div>
+<div class="numbers"><div class="result"><small>有序邻边检查</small><strong id="total"></strong></div><div class="result"><small>差值非零</small><strong id="bad"></strong></div></div>
+<p class="sub" id="stat"></p><hr><p>统计穷举全部状态的东、南邻居。画面仅展示一次 4×4 采样，换排布不改变总数。四方向时共 12×12×2 组。</p><p>这个例子故意使用规则的短线来暴露断点。边值相同也可能留下重复印章。实际评审要再看线条、邻域对比和远景。</p>
+<button id="grids">导出当前三张亮度矩阵</button><p class="tip">用于 mc_spatial.py seams，脚本固定检查四方向。矩阵不含红色标记。</p>
+</aside></div></section>
+<section id="index" hidden>
+<div class="intro"><div class="eyebrow">03 / ANNOTATED REFERENCES</div><h1>按眼下的问题找资料</h1><p>108 条研读提示包含 11 份公开技能文件。离线可查中文索引，阅读原文需要联网。搜索“翼”“关节”“水体”“JAPPA”或资料编号。</p></div>
+<div class="tools"><input type="search" id="q" placeholder="查作者、主题、编号或站点" aria-label="检索资料"><select id="group" aria-label="分类"><option value="">全部分类</option><option value="A">A　原版与像素基础</option><option value="B">B　Slynyrd 专题</option><option value="C">C　地下城与生物动作</option><option value="D">D　Cobblemon</option><option value="E">E　格式与引擎</option><option value="F">F　技能和工具</option><option value="G">G　空间研究</option><option value="SKILL.md">仅 SKILL.md</option></select><button id="clear">重置</button><button id="export" class="download">导出所选 JSONL</button></div>
+<div class="row sub"><b id="count" aria-live="polite"></b><span>导出记录含编号、类型、标题、用途和原文地址</span></div><div id="links" class="links"></div></section>
+<footer>WILDSBOUND　·　2026-12-30　　配套研究手册第 03、04、11 章。所有计算在本地浏览器中完成，未调用模型。</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), all=s=>Array.from(document.querySelectorAll(s));
+const refs=[{"id": "A01", "kind": "作者访谈", "title": "JAPPA · Try the new Minecraft Textures", "note": "先读重做纹理的反馈，再读整包统一和减少碎方块的建议。用同材质三件套检查风格是否跑偏。", "url": "https://www.minecraft.net/en-us/article/try-new-minecraft-textures"}, {"id": "A02", "kind": "工具指南", "title": "Blockbench · Minecraft Style Guide", "note": "从模型数量、轮廓、UV、混合像素密度一路读到物品、方块、实体的不同排色法。用作评审词典。", "url": "https://blockbench.net/wiki/guides/minecraft-style-guide/"}, {"id": "A03", "kind": "工具指南", "title": "Blockbench · Overview & Tips", "note": "核对坐标、枢轴、变换空间和 UV 操作。先放一个有标记的不对称立方体校正视角。", "url": "https://blockbench.net/wiki/guides/blockbench-overview-tips/"}, {"id": "A04", "kind": "作者教程", "title": "Saint11 · Cluster Sketching and Painting", "note": "从大色块逐步切小。对角弱连接、孤点的反例尤其适合训练审核模型区分噪声与眼神光。", "url": "https://saint11.art/pixel_art_articles/article2/"}, {"id": "A05", "kind": "作者教程", "title": "Saint11 · Basic Shading", "note": "先标体面、投影和反光，再做低分辨率取舍。用圆枕式阴影反例审查石块与脸。", "url": "https://saint11.art/pixel_art_articles/article4/"}, {"id": "A06", "kind": "作者教程", "title": "Saint11 · Pixel Art Tutorials", "note": "图解总库。按物体、材质、运动检索，制作一题一失误的练习卡。", "url": "https://saint11.art/blog/pixel-art-tutorials/"}, {"id": "A07", "kind": "图解索引", "title": "Pedro Medeiros · Rock Formations", "note": "对照山体、岩层和碎石的尺度，缩到方块时仅保留一种主结构。", "url": "https://lospec.com/pixel-art-tutorials/rock-formations-by-pedro-medeiros"}, {"id": "A08", "kind": "图解索引", "title": "Pedro Medeiros · Animating Water", "note": "观察水体的形变与时序。用首尾拼接检查突跳。", "url": "https://lospec.com/pixel-art-tutorials/animating-water-by-pedro-medeiros"}, {"id": "A09", "kind": "图解索引", "title": "Pedro Medeiros · Making Tiles", "note": "用接边和重复图案反查单砖设计。具体锁边宽度由项目决定。", "url": "https://lospec.com/pixel-art-tutorials/making-tiles-by-pedro-medeiros"}, {"id": "A10", "kind": "社区教程", "title": "Pixel Joint · cure 的 The Pixel Art Tutorial", "note": "训练辨认锯齿、带状阴影、抖色过量和色簇破碎，要求给出坐标与局部修正。", "url": "https://pixeljoint.com/forum/forum_posts.asp?PD=0&TID=11299"}, {"id": "A11", "kind": "工具文档", "title": "Aseprite · Tiled Mode", "note": "横向、纵向、双向平铺分别看。适合先排除明显接缝。", "url": "https://aseprite.org/docs/tiled-mode/"}, {"id": "A12", "kind": "项目指南", "title": "Faithful 32x Texturing Guidelines", "note": "对照高分辨率重绘如何保持原物体识别点。勿把其 32× 数值照搬到 16×。", "url": "https://docs.faithfulpack.net/pages/textures/f32-texturing-guidelines"}, {"id": "A13", "kind": "中文教程", "title": "我的世界中国版 Wiki · Blockbench 建模、纹理与动画", "note": "给中文操作者查界面术语和步骤，导出约定以目标引擎为准。", "url": "https://mcwiki.easecation.net/wiki/guide/blockbench.html"}, {"id": "A14", "kind": "官方访谈", "title": "JAPPA · Caves & Cliffs Dev Q&A", "note": "看 Jasper 关于色彩理论和像素基础的回答。将非 MC 练习与游戏内评审配对。", "url": "https://www.minecraft.net/en-us/article/caves---cliffs--part-i--dev-q-a"}, {"id": "A15", "kind": "官方访谈", "title": "Mojang · Meet the Phantom", "note": "研究减去分段和嘴部方案、颜色暗示世界归属的取舍。练习删件后重测轮廓。", "url": "https://www.minecraft.net/en-us/article/meet-phantom"}, {"id": "B01", "kind": "作者目录", "title": "Slynyrd · Pixelblog 全目录", "note": "从目录按素材和动作找教程。优先跟做同一物体的不同状态。", "url": "https://www.slynyrd.com/pixelblog-catalogue"}, {"id": "B02", "kind": "作者教程", "title": "Slynyrd #2 · Texture", "note": "在同一轮廓里换石、木、金属，观察明暗块形状怎样改变材质识别。", "url": "https://www.slynyrd.com/blog/2018/2/15/pixelblog-2-texture"}, {"id": "B03", "kind": "作者教程", "title": "Slynyrd #10 · Water in Motion", "note": "先设计波峰的间隔和循环，再加局部破碎与飞溅。区分侧视波形和俯视水纹。", "url": "https://www.slynyrd.com/blog/2018/10/12/pixelblog-10-water-in-motion"}, {"id": "B04", "kind": "作者教程", "title": "Slynyrd #13 · Rocks", "note": "先定地质、母岩和剪影，小尺寸用大块切削。对照沉积层与破裂巨石。", "url": "https://www.slynyrd.com/blog/2019/1/22/pixelblog-13-rocks"}, {"id": "B05", "kind": "作者教程", "title": "Slynyrd #20 · Top Down Tiles", "note": "先排一张可重复的安静底砖，再加过渡与变体。测试四角交汇。", "url": "https://www.slynyrd.com/blog/2019/8/27/pixelblog-20-top-down-tiles"}, {"id": "B06", "kind": "作者教程", "title": "Slynyrd #21 · Top Down Objects", "note": "从地表中分离道具，检查上表面和投影怎样提示高度。", "url": "https://www.slynyrd.com/blog/2019/9/18/pixelblog-21-top-down-objects"}, {"id": "B07", "kind": "作者教程", "title": "Slynyrd #22 · Top Down Character Sprites", "note": "比较侧向和斜俯视下头、肩、衣摆与手中工具的可见面积。", "url": "https://www.slynyrd.com/blog/2019/10/21/pixelblog-22-top-down-character-sprites"}, {"id": "B08", "kind": "作者教程", "title": "Slynyrd #24 · Items", "note": "提取小图标最重要的负空间和动效。练习同族道具在一格中的区分。", "url": "https://www.slynyrd.com/blog/2019/12/21/pixelblog-24-items"}, {"id": "B09", "kind": "作者教程", "title": "Slynyrd #33 · Wind Effects", "note": "把风向交给羽屑、叶片或布带表达，观察节奏与消散。", "url": "https://www.slynyrd.com/blog/2021/7/16/pixelblog-33-wind-effects"}, {"id": "B10", "kind": "作者教程", "title": "Slynyrd #43 · Top Down Tiles Part 2", "note": "分层地表、岩壁、沙纹和水网。看断开的亮线、偏移暗线及低帧数时序。", "url": "https://www.slynyrd.com/blog/2023/3/26/pixelblog-43-top-down-tiles-part-2"}, {"id": "B11", "kind": "作者教程", "title": "Slynyrd #44 · Top Down Trees", "note": "先画一团树冠再组织次级叶团，检查树冠边缘和透空。", "url": "https://www.slynyrd.com/blog/2023/5/22/pixelblog-44-top-down-trees"}, {"id": "B12", "kind": "作者教程", "title": "Slynyrd #45 · Bricks, Walls, Doors, and More", "note": "区分承重边与装饰缝。用门洞、墙角检查砌块节奏。", "url": "https://www.slynyrd.com/blog/2023/7/21/pixelblog-45-bricks-walls-doors-and-more"}, {"id": "B13", "kind": "作者教程", "title": "Slynyrd #50 · Human Walk Cycle", "note": "对照接触、过渡和重心变化，迁移到两足 NPC 时补查侧面滑足。", "url": "https://www.slynyrd.com/blog/2024/5/24/pixelblog-50-human-walk-cycle"}, {"id": "B14", "kind": "作者教程", "title": "Slynyrd #56 · Top Down Character Attack Animation", "note": "比较剑、矛、锤的预备、挥动、跟随和恢复。提取关键姿态后再定实际命中时刻。", "url": "https://www.slynyrd.com/blog/2025/5/23/pixelblog-56-top-down-character-attack-animation"}, {"id": "B15", "kind": "作者教程", "title": "Slynyrd #57 · Knights, Monsters, & Castles", "note": "从基础人台到装备剪影，观察骑士、怪物和建筑如何共享世界观。", "url": "https://www.slynyrd.com/blog/2025/7/28/pixelblog-57-knights-monsters-amp-castles"}, {"id": "C01", "kind": "官方访谈", "title": "Mojang · The Road to Dungeons", "note": "关注团队在第一人称搭建、回到斜俯视测试的过程。用墙高和拐角验证角色遮挡。", "url": "https://www.minecraft.net/en-us/article/the-road-dungeons"}, {"id": "C02", "kind": "作者访谈", "title": "Chris Nordgren · Dungeons VFX", "note": "看像素密度、爆炸、护盾形状、光晕取舍。六边形是一个案例，面积提示以玩法为先。", "url": "https://www.vfxapprentice.com/blog/mojang-vfx-of-minecraft-dungeons"}, {"id": "C03", "kind": "作者作品", "title": "Mariana Salimena · Nether DLC armor and weapons", "note": "对照盔甲迭代、武器概念与材料来源。练习先做三个外轮廓。", "url": "https://marianasalimena.artstation.com/projects/klOQ5A"}, {"id": "C04", "kind": "作者作品", "title": "Ben Exell · Hidden Depths Mobs", "note": "观察水域敌人与首领在头部、附件、鳍和轮廓上的区别。", "url": "https://benxl.artstation.com/projects/8e49ZG"}, {"id": "C05", "kind": "作者作品", "title": "Ben Exell · Jungle Awakens Mobs", "note": "研究植物题材的躯干主块、伸出枝条与关节留白。", "url": "https://benxl.artstation.com/projects/YekwN6"}, {"id": "C06", "kind": "作者作品", "title": "Ben Thomas · Hidden Depths 3D / 2D", "note": "对照二维设计和立体道具，练习图标与实物共享识别点。", "url": "https://benarthomas.artstation.com/projects/WKAWEJ"}, {"id": "C07", "kind": "官方教程", "title": "Mojang · Peter Sheff 的 Goblin Chef", "note": "从职业设定到体块、颜色、姿势和动画。适合做人形 NPC 全流程课。", "url": "https://learn.microsoft.com/en-us/minecraft/creator/documents/makerseriesmakingthegoblinchef?view=minecraft-bedrock-stable"}, {"id": "C08", "kind": "动画教程", "title": "Animation Mentor · Quadruped Walk Cycle", "note": "观察支撑侧肩胯、脚点、承重与过步。只迁移动作规律。", "url": "https://www.animationmentor.com/blog/tutorial-how-to-animate-a-quadruped-walk-cycle/"}, {"id": "C09", "kind": "动画教程", "title": "Animation Mentor · Birds in Flight", "note": "跟踪肩、肘、腕的折叠顺序与翼尖轨迹。为原创翼兽设计上抬和下压。", "url": "https://www.animationmentor.com/blog/tutorial-how-to-animate-birds-in-flight/"}, {"id": "C10", "kind": "社区教程", "title": "PixelCraft · Wyvern 建模、飞行和吐息", "note": "按躯干、翼根、尾部和口部发射点拆题，具体文件格式另行验证。", "url": "https://www.teacher-ma.de/minecraft-blockbench-wyvern.php?lang=en"}, {"id": "C11", "kind": "视频索引", "title": "ArtsByKev · Mobs & Entity Textures", "note": "实体上色示范的检索入口。记录 UV 展开前后的纹理方向。", "url": "https://www.youtube.com/watch?v=6MshY3JGrTw"}, {"id": "C12", "kind": "视频索引", "title": "Vijay Dragon Master · Dragon Wings", "note": "章节从建模到贴图，05:51 处理碰撞，06:37 进入动画。可用于翼膜折叠练习。", "url": "https://www.youtube.com/watch?v=5o_Ijoq_dGQ"}, {"id": "D01", "kind": "项目 Wiki", "title": "Cobblemon · Creating A Model", "note": "重点读建档、Box UV、尺寸、根组原点、头部绑定与导出步骤。对照本地版本。", "url": "https://wiki.cobblemon.com/index.php?title=Tutorials%2FCreating_A_Model"}, {"id": "D02", "kind": "项目 Wiki", "title": "Cobblemon · Creating A Custom Pokemon", "note": "按数据和视觉资源两条线找缺件，先让一个原创形态能被解析。", "url": "https://wiki.cobblemon.com/index.php?title=Tutorials%2FCreating_A_Custom_Pokemon"}, {"id": "D03", "kind": "项目 Wiki", "title": "Cobblemon · Resolver", "note": "追踪 species、aspects、模型、纹理与 poser 的映射。核查默认外观和特殊变体。", "url": "https://wiki.cobblemon.com/index.php?title=Resolver"}, {"id": "D04", "kind": "项目 Wiki", "title": "Cobblemon · Poser", "note": "整理姿态切换与 quirk 叠加，排查多个动画同时驱动同一骨的问题。", "url": "https://wiki.cobblemon.com/index.php?title=Poser"}, {"id": "D05", "kind": "项目 Wiki", "title": "Cobblemon · Animated Textures", "note": "在同一 UV 上排局部动态层。区分贴图层帧序与普通方块动画。", "url": "https://wiki.cobblemon.com/index.php?title=Tutorials%2FAnimated_Textures"}, {"id": "D06", "kind": "项目 Wiki", "title": "Cobblemon · Emissive Textures", "note": "验证发光层覆盖范围和透明区，避免全身常亮。", "url": "https://wiki.cobblemon.com/index.php?title=Tutorials%2FEmissive_Textures"}, {"id": "D07", "kind": "项目 Wiki", "title": "Cobblemon · Multiple Visual Variants", "note": "用变体条件切换外观。建立普通、稀有、条件不满足的回退测试。", "url": "https://wiki.cobblemon.com/index.php?title=Tutorials%2FMultiple_Visual_Variants"}, {"id": "D08", "kind": "项目 Wiki", "title": "Cobblemon · Animation Replacement", "note": "阅读已有生物替换的特殊情况。新增自定义生物与替换已有实现分别测试。", "url": "https://wiki.cobblemon.com/index.php?title=Tutorials%2FAnimation_Replacement"}, {"id": "D09", "kind": "项目 Wiki", "title": "Cobblemon · Particle Effect", "note": "区分定位点、发射器和已发射粒子的运动空间。验证转头时的口部绑定。", "url": "https://wiki.cobblemon.com/index.php/Particle_Effect"}, {"id": "D10", "kind": "项目 Wiki", "title": "Cobblemon · Creating A Particle Effect", "note": "从 Snowstorm 文件衔接到动作效果，检查引用和实际触发。", "url": "https://wiki.cobblemon.com/index.php/Tutorials/Creating_A_Particle_Effect"}, {"id": "D11", "kind": "视频索引", "title": "How to Create a Custom Cobblemon · Part Two", "note": "用视频目录跟建模操作，关键字段回到对应版本 Wiki 与样例核对。", "url": "https://www.youtube.com/watch?v=Fwt7XTWzCws"}, {"id": "D12", "kind": "中文作品索引", "title": "方可梦学院 · 龙形首领作品展示", "note": "只作为中文造型观察入口。记录首领与普通体型的差异，区分作品演示和规范。", "url": "https://www.bilibili.com/video/BV17Ga3zdEKj/"}, {"id": "E01", "kind": "官方更新", "title": "Java 1.21.4 · Item Models", "note": "确认新物品模型入口与旧 overrides 迁移边界。", "url": "https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-4"}, {"id": "E02", "kind": "官方更新", "title": "Java 1.21.5 · Leaf Litter", "note": "核实数量、朝向和群系着色，区分玩法状态和外观层。", "url": "https://www.minecraft.net/en-us/article/minecraft-java-edition-1-21-5"}, {"id": "E03", "kind": "版本文档", "title": "NeoForge 1.21.5 · Models", "note": "查 elements、面 UV、cullface、渲染层、variants、旋转、uvlock 和权重。", "url": "https://docs.neoforged.net/docs/1.21.5/resources/client/models/"}, {"id": "E04", "kind": "版本文档", "title": "NeoForge 1.21.5 · Client Items", "note": "从 items 入口定位模型，按条件或展示场景选择外观。", "url": "https://docs.neoforged.net/docs/1.21.5/resources/client/models/items/"}, {"id": "E05", "kind": "版本文档", "title": "NeoForge 1.21.5 · Textures", "note": "查纹理资源路径、帧表、帧时长和插值设置。", "url": "https://docs.neoforged.net/docs/1.21.5/resources/client/textures/"}, {"id": "E06", "kind": "版本文档", "title": "NeoForge 1.21.5 · Particles", "note": "区分粒子描述、类型、提供者和客户端更新。检查是否真正读取帧图。", "url": "https://docs.neoforged.net/docs/1.21.5/resources/client/particles/"}, {"id": "E07", "kind": "社区文档", "title": "Fabric Wiki · Creating a fluid", "note": "核对静态、流向和覆盖纹理分工。示例命名和注册方法依加载器而异。", "url": "https://wiki.fabricmc.net/tutorial%3Afluids"}, {"id": "E08", "kind": "格式规范", "title": "shaderLABS · LabPBR Material Standard", "note": "查法线方向、AO、高度、感知光滑度、反射、孔隙度、透光与发光字节范围。", "url": "https://shaderlabs.org/wiki/LabPBR_Material_Standard"}, {"id": "E09", "kind": "格式规范", "title": "shaderLABS · Implementation Requirements", "note": "检查光影包必选与可选功能，准备关闭附加通道的降级测试。", "url": "https://shaderlabs.org/wiki/LabPBR_Implementation_Requirements"}, {"id": "E10", "kind": "工具文档", "title": "Iris · PBR Standards", "note": "核对材质文件后缀与格式差异。确认光影包采用哪种约定。", "url": "https://shaders.properties/current/how-to/pbr_standards/"}, {"id": "E11", "kind": "格式文档", "title": "Blockbench · The .bbmodel format", "note": "核对版本迁移，尤其 5.0 的 groups 与 outliner 分离。编辑器源文件需另行导出。", "url": "https://blockbench.net/wiki/docs/bbmodel/"}, {"id": "E12", "kind": "官方教程", "title": "Microsoft Learn · Entity Modeling and Animation", "note": "学习骨骼分组、轴心、关键帧和导出，作为基岩版实体分支。", "url": "https://learn.microsoft.com/en-gb/minecraft/creator/documents/entitymodelingandanimation?view=minecraft-bedrock-stable"}, {"id": "E13", "kind": "官方教程", "title": "Microsoft Learn · Using Attachables", "note": "按佩戴或手持场景评估随角色骨骼运动的附件。", "url": "https://learn.microsoft.com/en-us/minecraft/creator/documents/attachables?view=minecraft-bedrock-stable"}, {"id": "E14", "kind": "官方教程", "title": "Microsoft Learn · Snowstorm", "note": "创建粒子，组织发射率、速度、寿命和外观。预览后回到引擎测。", "url": "https://learn.microsoft.com/en-us/minecraft/creator/documents/snowstormoverview?view=minecraft-bedrock-stable"}, {"id": "E15", "kind": "官方文档", "title": "Bedrock · particle_appearance_billboard", "note": "查面向相机的粒子贴片、尺寸和翻页序列。", "url": "https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/examples/particlecomponents/particle_appearance_billboard?view=minecraft-bedrock-stable"}, {"id": "E16", "kind": "官方文档", "title": "Bedrock · Curves in Particle Effects", "note": "把粒子年龄映射到尺寸或颜色。检查曲线首尾。", "url": "https://learn.microsoft.com/en-us/minecraft/creator/reference/content/particlesreference/particlecurves?view=minecraft-bedrock-stable"}, {"id": "E17", "kind": "工具指南", "title": "Blockbench · Particles and Sounds", "note": "把定位点、粒子关键帧与客户端实体声明连起来。", "url": "https://blockbench.net/wiki/guides/minecraft-particles-sounds/"}, {"id": "E18", "kind": "项目文档", "title": "GeckoLib · Making Your Models", "note": "核对插件格式和项目类型，先拿目标主版本的小模型做导出试验。", "url": "https://github.com/bernie-g/geckolib/wiki/Making-Your-Models-%28Blockbench%29"}, {"id": "E19", "kind": "版本文档", "title": "GeckoLib 4 · Keyframe Triggers", "note": "查看关键帧事件处理。跨 GeckoLib 主版本时查对应回调。", "url": "https://github.com/bernie-g/geckolib/wiki/Keyframe-Triggers-%28Geckolib4%29"}, {"id": "E20", "kind": "工具指南", "title": "Blockbench · Animation Expressions", "note": "查看按时间和变量驱动的表达式，再核对目标解释器实际支持范围。", "url": "https://blockbench.net/wiki/guides/animation-expressions/"}, {"id": "F01", "kind": "技能目录", "title": "jasonjgardner · Blockbench skills", "note": "按目录选任务。粒子从 blockbench-particles 条目进入，本次核到目录说明。跳过无关的外部服务与渲染依赖。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/README.md"}, {"id": "F02", "kind": "SKILL.md", "title": "blockbench-use", "note": "先发现宿主格式和可用工具，检查可交付形式，再选下游步骤。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/blockbench-use/SKILL.md"}, {"id": "F03", "kind": "SKILL.md", "title": "blockbench-mcp-overview", "note": "核对工具分工、编辑模式、展示变换和导出流程。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/blockbench-mcp-overview/SKILL.md"}, {"id": "F04", "kind": "SKILL.md", "title": "blockbench-modeling", "note": "学习如何分组和批量建几何。排除目标不支持的自由网格操作。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/blockbench-modeling/SKILL.md"}, {"id": "F05", "kind": "SKILL.md", "title": "blockbench-texturing", "note": "先读 UV 和纹理模板，再绘制或修改。实际对话框字段以当前版本为准。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/blockbench-texturing/SKILL.md"}, {"id": "F06", "kind": "SKILL.md", "title": "blockbench-animation", "note": "按骨骼、关键帧和片段组织动作，同时保留原有动画绑定。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/blockbench-animation/SKILL.md"}, {"id": "F07", "kind": "SKILL.md", "title": "blockbench-pbr-materials", "note": "适合对照基岩版 MER 流程。Java LabPBR 通道应单独编写映射。", "url": "https://github.com/jasonjgardner/blockbench-mcp-project/blob/main/skills/blockbench-pbr-materials/SKILL.md"}, {"id": "F08", "kind": "SKILL.md", "title": "smile-minecraft · minecraft-pixel-art", "note": "物品、方块、调色板、GUI、动画、实体和反例按需读取。项目约束优先。", "url": "https://github.com/smile-minecraft/mc-asset/blob/main/skills/minecraft-pixel-art/SKILL.md"}, {"id": "F09", "kind": "SKILL.md", "title": "Logeaddd · minecraft-ai-generate-bbmodel", "note": "提取先写规格、后确定性生成和验错的思路，检查目标文件版本。", "url": "https://github.com/Logeaddd/minecraft-ai-generate-bbmodel/blob/main/SKILL.md"}, {"id": "F10", "kind": "SKILL.md", "title": "rconpilot · minecraft-model-builder", "note": "通过脚本从零搭建模型和纹理。保留原稿的局部修改需单独设计。", "url": "https://github.com/rconpilot/Blockbench-Models-Toolkit-/blob/main/skills/minecraft-model-builder/SKILL.md"}, {"id": "F11", "kind": "SKILL.md", "title": "rconpilot · minecraft-model-preview", "note": "无编辑器多视图、姿态预览和量化检查。代理指标不能代替人工观感。", "url": "https://github.com/rconpilot/Blockbench-Models-Toolkit-/blob/main/skills/minecraft-model-preview/SKILL.md"}, {"id": "F12", "kind": "SKILL.md", "title": "sosadly · blockbench-mcp-modeling", "note": "研究从参考图、几何、贴图到动作的操作顺序。工具名只适用于其宿主。", "url": "https://github.com/sosadly/blockbench-mcp/blob/main/skills/blockbench-mcp-modeling/SKILL.md"}, {"id": "F13", "kind": "工具说明", "title": "wu-xiao-ya · Blockbench Model Bridge", "note": "把参考图拆成精简方盒列表，适合对照不同中间表示。", "url": "https://github.com/wu-xiao-ya/codex-skill-blockbench-model-bridge/blob/main/README.md"}, {"id": "F14", "kind": "工具说明", "title": "smile-minecraft · mc-asset", "note": "查可由代理驱动的像素资产工具，试验按色板索引编辑局部。", "url": "https://github.com/smile-minecraft/mc-asset"}, {"id": "F15", "kind": "工具说明", "title": "jasonjgardner · Blockbench MCP plugin", "note": "区分桌面 HTTP 和无界面 stdio，先确认工作目录与功能。", "url": "https://github.com/jasonjgardner/blockbench-mcp-plugin"}, {"id": "F16", "kind": "工具说明", "title": "jasonjgardner · Headless README", "note": "核对批量编辑、结构验证、动画采样、单图和多视图渲染的条件。", "url": "https://github.com/jasonjgardner/blockbench-mcp-plugin/blob/main/headless/README.md"}, {"id": "F17", "kind": "工具说明", "title": "adhi-jp · minecraft-blockbench-mcp", "note": "桌面回读几何、UV、展示变换和截图的另一条路径。检查前向轴与相机预设。", "url": "https://github.com/adhi-jp/minecraft-blockbench-mcp"}, {"id": "F18", "kind": "格式规范", "title": "Agent Skills · Specification", "note": "查元数据、按需加载和引用目录。把长期规则和可选流程分开。", "url": "https://agentskills.io/specification"}, {"id": "F19", "kind": "工具文档", "title": "Oh My Pi · Skills", "note": "查按需发现、同名优先级与 skill 资源读取。", "url": "https://github.com/can1357/oh-my-pi/blob/main/docs/skills.md"}, {"id": "F20", "kind": "工具文档", "title": "Oh My Pi · Context files", "note": "确认常驻项目指令的来源和作用域。合并前先阅读现有 AGENTS.md。", "url": "https://github.com/can1357/oh-my-pi/blob/main/docs/context-files.md"}, {"id": "F21", "kind": "工具文档", "title": "Ollama · Structured Outputs", "note": "用 JSON Schema 限定输出结构，再在本地复核数值与语义。", "url": "https://docs.ollama.com/capabilities/structured-outputs"}, {"id": "F22", "kind": "工具文档", "title": "Ollama · Vision", "note": "为支持视觉的模型传入多视图。核实接口确实收到了图片。", "url": "https://docs.ollama.com/capabilities/vision"}, {"id": "F23", "kind": "工具文档", "title": "Ollama · Generate a chat message", "note": "核对本地聊天接口的 model、messages、stream 和 format，读取 message.content。", "url": "https://docs.ollama.com/api/chat"}, {"id": "F24", "kind": "工具文档", "title": "Ollama · Usage", "note": "跟踪 prompt_eval_count、eval_count 与耗时，比较同模型的不同上下文策略。", "url": "https://docs.ollama.com/api/usage"}, {"id": "G01", "kind": "研究论文", "title": "MineAnyBuild · 2505.20148", "note": "把描述转为可执行建造计划，再检查结果。原任务是世界建筑。", "url": "https://arxiv.org/abs/2505.20148"}, {"id": "G02", "kind": "研究论文", "title": "Luban · 2405.15414", "note": "分开做视觉验证和用途验证，迁移成对照图审查与持握、碰撞测试。", "url": "https://arxiv.org/abs/2405.15414"}, {"id": "G03", "kind": "研究论文", "title": "Minecraft Builder Dialog · 2407.12734", "note": "用合成的基础操作单独诊断薄弱环节，避免一个总分掩盖方向错误。", "url": "https://arxiv.org/abs/2407.12734"}, {"id": "G04", "kind": "研究论文", "title": "MultiView-Bench · 2607.08970", "note": "多视角信息汇入同一世界坐标系。将留出视图用于验证。", "url": "https://arxiv.org/abs/2607.08970"}, {"id": "G05", "kind": "研究论文", "title": "Basic Spatial Abilities · 2502.11859", "note": "按感知、关系、定向、心理旋转、空间可视化分别报告。", "url": "https://arxiv.org/abs/2502.11859"}, {"id": "G06", "kind": "研究论文", "title": "Cube Bench · 2512.20595", "note": "将预测下一步、执行和发现错误拆开，迁移成关节旋转题。", "url": "https://arxiv.org/abs/2512.20595"}, {"id": "G07", "kind": "研究论文", "title": "pySpatial · 2603.00905", "note": "把空间查询表达为可运行的几何计算，记录输入和中间坐标。", "url": "https://arxiv.org/abs/2603.00905"}, {"id": "G08", "kind": "研究论文", "title": "VoxProg · 2610.30127", "note": "练习从自然语言恢复隐含的几何参照，定位附着点和可用空间。", "url": "https://arxiv.org/abs/2610.30127"}, {"id": "G09", "kind": "研究论文", "title": "CAD-Recode · 2412.14042", "note": "比较紧凑建模程序与密集点集。借鉴合成参数题的构造方式。", "url": "https://arxiv.org/abs/2412.14042"}, {"id": "G10", "kind": "研究论文", "title": "Dream-Cubed · 2604.22847", "note": "补充大规模 MC 方块空间生成的参照，区分场景体素与可动画实体。", "url": "https://arxiv.org/abs/2604.22847"}];
+const rad=d=>d*Math.PI/180, sin=Math.sin,cos=Math.cos,fmt=n=>Math.abs(n)<1e-6?'0':String(+n.toFixed(2));
+let yaw=32,elev=23,attached=true,theta=rad(24);
+function selectBtn(sel,btn){for(const b of all(sel+' button')){b.classList.toggle('sel',b===btn);b.setAttribute('aria-pressed',String(b===btn))}}
+for(const b of all('nav button'))b.onclick=()=>{selectBtn('nav',b);for(const s of all('main section'))s.hidden=s.id!==b.dataset.page};
+function download(name,val){const u=URL.createObjectURL(new Blob([val],{type:'application/octet-stream'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+const tip=t=>[3+8*cos(t),10+8*sin(t),0];
+function shape(){
+ const world=[];
+ function box(c,size,paint,angle=0,origin=c){
+  const co=cos(angle),si=sin(angle),[ox,oy]=origin;
+  const v=Array.from({length:8},(_,i)=>{
+   const [x,y,z]=c.map((a,j)=>a+((i>>j)&1?1:-1)*size[j]/2);
+   return [ox+(x-ox)*co-(y-oy)*si,oy+(x-ox)*si+(y-oy)*co,z]
+  });
+  const base=[0,2,4].map(i=>parseInt(paint.slice(i,i+2),16));
+  for(const face of [[0,2,3,1],[4,5,7,6],[0,4,6,2],[1,3,7,5],[2,6,7,3],[0,1,5,4]]){
+    const vs=face.map(i=>v[i]), ab=vs[1].map((t,i)=>t-vs[0][i]),ac=vs[2].map((t,i)=>t-vs[0][i]);
+    let nx=ab[1]*ac[2]-ab[2]*ac[1],ny=ab[2]*ac[0]-ab[0]*ac[2],nz=ab[0]*ac[1]-ab[1]*ac[0],l=Math.hypot(nx,ny,nz);
+    const shade=.78+(.12*nx+.26*ny-.13*nz)/l;
+    world.push([vs,base.map(t=>Math.min(255,Math.round(t*shade)))])
+  }
+ }
+ box([0,9,0],[6,6,6],'4f9188');box([0,8,-2.8],[4,4,1.6],'eedfab');
+ box([0,11.8,-4.5],[5.8,5,4.5],'75bb9e');box([0,10.4,-7.25],[4,1.8,2.3],'f0bb64');
+ box([0,13,-2.2],[3,2.7,2.8],'4a8e7f');box([0,8.5,4.8],[3.2,3,4.4],'347469');box([0,8.4,8],[2,1.6,3.6],'7ac2a7');
+ for(const s of [-1,1]){
+  box([1.58*s,12.1,-6.78],[1.2,1.4,.25],'17312f');box([1.65*s,12.42,-6.94],[.46,.42,.14],'fff5dc');
+  box([2.9*s,12,-5.5],[.28,1.3,1.2],'163531');box([1.96*s,14.9,-3.95],[1.4,2,1.45],'347565',-.30*s);
+  box([1.66*s,4,1.3],[2.1,4.8,2.25],'50897d');box([1.66*s,1.6,.25],[1.7,2.2,1.95],'335950');box([1.66*s,.65,-.4],[2.2,1.3,3.6],'e0b467');
+  const limb=(x,y,z,w,h,d,color)=>box([s*x,y,z],[w,h,d],color,s*theta,[s*3,10,0]);
+  limb(7,10,0,8,2,2,'63c0ae');limb(6,9.8,2.35,5.8,1.2,2.75,'4f9686');limb(5.4,9.5,4.6,4.5,.8,1.8,'347a6b');limb(9.95,10.15,1.45,2,.9,1.3,'acd6b4');
+ }
+ const t=tip(attached?theta:0);box(t,[1.65,1.65,1.65],'ffb336');box([t[0],t[1]-.95,t[2]],[1.9,.38,1.9],'e78823');return world
+}
+function render(id,az,el,world,main=false){
+ const c=$(id),ctx=c.getContext('2d'),w=c.width,h=c.height,pic=ctx.createImageData(w,h),zbuf=new Float32Array(w*h).fill(-1e8);
+ const a=rad(az),b=rad(el),u=sin(a),v=cos(a),l=sin(b),m=cos(b),k=Math.min(w/27,h/(main?23.8:22.7));
+ function proj([x,y,z]){
+   y-=9.3;
+   return [w/2+k*(-v*x-u*z),h/2-k*(-l*u*x+m*y+l*v*z),m*u*x+l*y-m*v*z]
+ }
+ function tri(A,B,C,col){
+   let [x,y,z]=A,dx=B[0]-x,dy=B[1]-y,ex=C[0]-x,ey=C[1]-y,det=dx*ey-dy*ex;
+   if(det>=-1e-7)return;
+   let xl=Math.max(0,Math.floor(Math.min(x,B[0],C[0]))),xr=Math.min(w-1,Math.ceil(Math.max(x,B[0],C[0]))),
+       yl=Math.max(0,Math.floor(Math.min(y,B[1],C[1]))),yr=Math.min(h-1,Math.ceil(Math.max(y,B[1],C[1])));
+   for(let j=yl;j<=yr;j++)for(let i=xl;i<=xr;i++){
+    const rx=i+.5-x,ry=j+.5-y,s=(rx*ey-ry*ex)/det,t=(ry*dx-rx*dy)/det;
+    if(s< -1e-8||t< -1e-8||s+t>1.00000001)continue;
+    const ix=j*w+i,q=z+s*(B[2]-z)+t*(C[2]-z);
+    if(q<=zbuf[ix])continue;
+    zbuf[ix]=q;let off=ix*4;pic.data[off]=col[0];pic.data[off+1]=col[1];pic.data[off+2]=col[2];pic.data[off+3]=255;
+   }
+ }
+ for(const [face,col] of world){const [A,B,C,D]=face.map(proj);tri(A,B,C,col);tri(A,C,D,col)}
+ ctx.putImageData(pic,0,0);
+ if(main&&$('track').checked){
+  const P=proj([3,10,0]),T=proj(tip(theta)),line=(pts,color,dash=[])=>{ctx.beginPath();ctx.setLineDash(dash);pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=color;ctx.lineWidth=2.7;ctx.stroke();ctx.setLineDash([])};
+  line(Array.from({length:51},(_,i)=>proj(tip(i*Math.PI/100))),'#ff9b9b',[7,6]);line([P,T],'#ffe1b3',[5,7]);
+  if(!attached)line([T,proj(tip(0))],'#ffa39f',[6,5]);
+  for(const [pt,color,txt] of [[P,'#ff8695','P'],[T,'#ffd372','T']]){
+    ctx.beginPath();ctx.arc(pt[0],pt[1],7,0,Math.PI*2);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#173631';ctx.lineWidth=2;ctx.stroke();
+    ctx.font='bold 22px monospace';ctx.lineWidth=4;ctx.strokeText(txt,pt[0]-24,pt[1]-10);ctx.fillText(txt,pt[0]-24,pt[1]-10)
+  }
+ }
+}
+function draw(){
+ theta=rad(+$('angle').value);$('deg').textContent=$('angle').value+'°';
+ const obj=shape();
+ render('view',yaw,elev,obj,true);render('front',0,0,obj);render('side',90,0,obj);render('top',0,90,obj);
+ const xyz=tip(attached?theta:0);
+ $('coords').textContent='('+xyz.map(fmt).join(', ')+')';
+ $('drift').textContent='挂点偏差　'+fmt(attached?0:16*sin(theta/2))+' 单位';
+ $('hint').textContent=attached?'肩 P 固定，翼尖 T 走半径为 8 的圆弧。铜铃与 T 一同移动。':'铃保持初始世界坐标。展开时看不出错误，抬翼后才能测到偏差。';
+ const names={'0,0':'北向正视','90,0':'东侧视图','0,90':'顶部俯视'};
+ $('viewName').textContent=names[[yaw,elev]]||('方位 '+Math.round(yaw)+'°　俯角 '+Math.round(elev)+'°');
+}
+$('angle').oninput=draw;$('track').onchange=draw;
+all('[data-v]').forEach(b=>b.onclick=()=>{$('angle').value=b.dataset.v;draw()});
+all('[data-a]').forEach(b=>b.onclick=()=>{attached=b.dataset.a==='true';selectBtn('#anchor',b);draw()});
+all('[data-pose]').forEach(b=>b.onclick=()=>{[yaw,elev]=({front:[0,0],top:[0,90],side:[90,0]})[b.dataset.pose];draw()});
+$('home').onclick=()=>{yaw=32;elev=23;draw()};
+let drag=null;
+$('view').onpointerdown=e=>{drag=[e.clientX,e.clientY,yaw,elev];$('view').setPointerCapture(e.pointerId)};
+$('view').onpointermove=e=>{if(!drag)return;yaw=(drag[2]+(e.clientX-drag[0])*.6)%360;elev=Math.max(-85,Math.min(90,drag[3]+(e.clientY-drag[1])*.5));draw()};
+$('view').onlostpointercapture=()=>drag=null;
+let compatible=false,seed=814,base=[];
+const colors=['#29464a','#426368','#608185','#84a49a','#c7d7ac','#e8b461'];
+function slab(v){
+ const a=Array.from({length:16},()=>Array(16).fill(2));
+ function rect(x,y,w,h,c){for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++)a[j][i]=c}
+ rect(2,2,4,2,3);rect(4,4,3,1,3);rect(3,5,3,1,1);rect(2,6,2,1,1);
+ rect(10,3,4,1,3);rect(9,4,3,1,3);rect(9,5,4,1,1);rect(11,6,2,2,1);
+ rect(2,10,3,3,1);rect(4,12,3,2,1);rect(3,9,3,1,3);rect(11,9,3,2,3);rect(9,11,3,1,3);rect(10,12,4,1,1);rect(12,13,2,1,1);
+ if(v===0){rect(6,7,4,1,3);rect(5,8,4,1,1);rect(6,9,2,1,1)}
+ if(v===1){rect(8,4,1,4,1);rect(7,7,2,1,0);rect(6,8,2,2,1);rect(5,10,2,1,1);rect(9,6,1,2,3)}
+ if(v===2){rect(6,7,2,2,1);rect(7,8,3,2,1);rect(6,7,2,1,4);rect(8,8,1,1,5);rect(9,9,2,1,4)}
+ for(let i of [0,1,14,15]){
+   for(let k of [6,7,8,9]){a[i][k]=3;a[k][i]=compatible?3:1}
+   for(let k of [7,8]){a[i][k]=4;a[k][i]=compatible?4:0}
+ }
+ return a;
+}
+function rotate(a){return a[0].map((_,i)=>a.map(row=>row[i]).reverse())}
+function edgeDiff(a,b,dir){
+ let bad=[];
+ for(let k=0;k<16;k++)if((dir?a[15][k]:a[k][15])!==(dir?b[0][k]:b[k][0]))bad.push(k);
+ return bad;
+}
+function paint(c,a,x,y,u){for(let j=0;j<16;j++)for(let i=0;i<16;i++){c.fillStyle=colors[a[j][i]];c.fillRect(x+i*u,y+j*u,u,u)}}
+function wall(id,tiles){
+ const c=$(id).getContext('2d');
+ for(let j=0;j<4;j++)for(let i=0;i<4;i++)paint(c,tiles[j*4+i],i*128,j*128,8);
+ if(!$('marks').checked)return;
+ c.fillStyle='#ff6659';for(let j=0;j<4;j++)for(let i=0;i<4;i++){
+   const a=tiles[j*4+i];
+   if(i<3)for(let k of edgeDiff(a,tiles[j*4+i+1],0))c.fillRect((i+1)*128-3,j*128+k*8,6,8);
+   if(j<3)for(let k of edgeDiff(a,tiles[j*4+i+4],1))c.fillRect(i*128+k*8,(j+1)*128-3,8,6);
+ }
+}
+function tiles(){
+ base=[0,1,2].map(slab);const n=+$('rot').value,vari=[];
+ for(let i=0;i<3;i++){
+   paint($('v'+i).getContext('2d'),base[i],0,0,10);
+   let a=base[i];for(let j=0;j<4;j++){if(j%(4/n)===0)vari.push(a);a=rotate(a)}
+ }
+ let bad=0,checks=0;
+ for(let a of vari)for(let b of vari)for(let d of [0,1]){checks++;bad+=Number(edgeDiff(a,b,d).length>0)}
+ $('total').textContent=checks;$('bad').textContent=bad;
+ $('rimHelp').textContent=compatible?'四个边中点的明度和走向一致，换边后仍能接续。':'上下边中点亮、左右边中点暗。转过 90°，亮边和暗边就会相遇。';
+ $('stat').textContent=bad?'共有 '+fmt(100*bad/checks)+'% 的组合出现亮暗跳变。比较 0° 与 180° 限制，再试四向兼容。':'没有亮度断点。继续观察重复十字和规则短线，这些仍可能暴露网格。';
+ let s=seed;
+ const rand=()=>((s=(Math.imul(s,1664525)+1013904223)>>>0)/4294967296);
+ const fix=[],mix=[];
+ for(let t=0;t<16;t++){const p=rand(),i=p<.625?0:p<.875?1:2;fix.push(base[i]);mix.push(vari[i*n+Math.floor(rand()*n)])}
+ wall('fixed',fix);wall('mixed',mix);
+}
+$('rot').onchange=tiles;$('marks').onchange=tiles;
+$('shuffle').onclick=()=>{seed+=109;tiles()};
+all('[data-r]').forEach(b=>b.onclick=()=>{selectBtn('#rim',b);compatible=b.dataset.r==='1';tiles()});
+$('grids').onclick=()=>download('edges.json',JSON.stringify(base.map(g=>g.map(row=>row.map(c=>[64,93,122,156,206,187][c])))));
+let chosen=[];
+function filter(){
+ const category=$('group').value,words=$('q').value.trim().toLowerCase().split(/\s+/);
+ chosen=refs.filter(r=>(!category||category===r.id[0]||category===r.kind)&&words.every(w=>Object.values(r).join(' ').toLowerCase().includes(w)));
+ $('links').replaceChildren();$('count').textContent=chosen.length?('已选 '+chosen.length+' / '+refs.length+' 条'):'没有匹配项，试试其他关键词或重置筛选';
+ $('export').disabled=!chosen.length;
+ for(const r of chosen){
+   const section=document.createElement('article');section.className='source';
+   const id=document.createElement('span');id.className='id';id.textContent=r.id;
+   const sm=document.createElement('small');sm.textContent=r.kind;
+   const a=document.createElement('a');a.href=r.url;a.target='_blank';a.rel='noopener noreferrer';a.textContent=r.title+' ↗';
+   const p=document.createElement('p');p.textContent=r.note;
+   const d=document.createElement('div');d.textContent=new URL(r.url).hostname;
+   section.append(id,sm,a,p,d);$('links').append(section);
+ }
+}
+$('q').oninput=filter;$('group').onchange=filter;$('clear').onclick=()=>{$('group').value='';$('q').value='';filter()};
+$('export').onclick=()=>download('mc-sources.jsonl',chosen.map(r=>JSON.stringify(r)).join('\n')+'\n');
+draw();tiles();filter();
+</script></body></html>

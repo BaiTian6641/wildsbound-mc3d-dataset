@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic RLVR / GRPO reward verifier (v4 · Coplanar Z-Fight, SAT OBB, Category Unbinding, AST Hygiene).
+"""Deterministic RLVR / GRPO reward verifier (v5.2 · v3.6 Artist Engine).
 
 Supports both frozen v2.0 texture modes and both Route A (standalone) and Route B (`import mc3d_craft`):
   - `albedo_only`: MC Dungeons / Cobblemon vanilla hand-painted single-Albedo (+ contact AO,
@@ -10,7 +10,10 @@ Supports both frozen v2.0 texture modes and both Route A (standalone) and Route 
                    sRGB chunk tagging, unit normals, metallic-mud cap, roughness contrast,
                    emissive-into-metal moat isolation, whole-atlas gutter hygiene, and anti-gradient guard.
 
-v4 Anti-Cheat & Structural Upgrades:
+v5.2 checks strict attachment, exposed facets, actual motion and loop endpoints,
+and UV-island periodicity, repeated highlights, focal variation and texel aspect.
+
+Structural and texture checks:
   1. Exact 3D world-space coplanar same-normal face Z-fighting detector (-0.06 if > 0)
   2. Exact 15-axis SAT rotated world-space OBB connectivity (obb_connected_ratio >= 0.95)
   3. Category-aware ortho_pct / multi_axis_pct / thin_pct unbinding (creatures/weapons vs props/armor)
@@ -36,6 +39,13 @@ from typing import Any
 
 import numpy as np
 from PIL import Image
+
+if __package__:
+    from .verifiers.mc3d_craft import ModelBuilder, _obb_overlap_sat, exposed_slope_ratios, obb_components
+else:
+    from verifiers.mc3d_craft import ModelBuilder, _obb_overlap_sat, exposed_slope_ratios, obb_components
+
+__version__ = "5.2.0"
 
 VERIFIERS_DIR = Path(__file__).resolve().parent / "verifiers"
 CODE_BLOCK_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
@@ -238,69 +248,10 @@ def detect_coplanar_zfighting(
     return hits
 
 
-def _obb_overlap_sat(
-    obb1: tuple[np.ndarray, np.ndarray, np.ndarray],
-    obb2: tuple[np.ndarray, np.ndarray, np.ndarray],
-    tol: float = 0.15,
-) -> bool:
-    c1, R1, h1 = obb1
-    c2, R2, h2 = obb2
-    e1 = h1 + tol
-    e2 = h2 + tol
-    t = c2 - c1
-    A = (R1[:, 0], R1[:, 1], R1[:, 2])
-    B = (R2[:, 0], R2[:, 1], R2[:, 2])
-    axes: list[np.ndarray] = [A[0], A[1], A[2], B[0], B[1], B[2]]
-    for a in A:
-        for b in B:
-            cr = np.cross(a, b)
-            nl = float(np.linalg.norm(cr))
-            if nl > 1e-6:
-                axes.append(cr / nl)
-    for ax in axes:
-        dist = abs(float(np.dot(t, ax)))
-        r1 = float(e1[0]) * abs(float(np.dot(A[0], ax))) + float(e1[1]) * abs(float(np.dot(A[1], ax))) + float(e1[2]) * abs(float(np.dot(A[2], ax)))
-        r2 = float(e2[0]) * abs(float(np.dot(B[0], ax))) + float(e2[1]) * abs(float(np.dot(B[1], ax))) + float(e2[2]) * abs(float(np.dot(B[2], ax)))
-        if dist > r1 + r2 + 1e-7:
-            return False
-    return True
-
-
 def compute_obb_connectivity(doc: dict[str, Any], tol: float = 0.15) -> float:
-    cubes = [e for e in doc.get("elements", []) if e.get("type", "cube") == "cube"]
-    n = len(cubes)
-    if n == 0:
-        return 0.0
-    geom = [_extract_cube_world_geom(e) for e in cubes]
-    seen = [False] * n
-    max_comp = 0
-    margin = 2.0 * tol + 0.05
-    for start in range(n):
-        if seen[start]:
-            continue
-        comp = 0
-        stack = [start]
-        seen[start] = True
-        while stack:
-            u = stack.pop()
-            comp += 1
-            a_u, o_u, _ = geom[u]
-            for v in range(n):
-                if seen[v]:
-                    continue
-                a_v, o_v, _ = geom[v]
-                if (
-                    a_u[1][0] + margin < a_v[0][0] or a_v[1][0] + margin < a_u[0][0]
-                    or a_u[1][1] + margin < a_v[0][1] or a_v[1][1] + margin < a_u[0][1]
-                    or a_u[1][2] + margin < a_v[0][2] or a_v[1][2] + margin < a_u[0][2]
-                ):
-                    continue
-                if _obb_overlap_sat(o_u, o_v, tol=tol):
-                    seen[v] = True
-                    stack.append(v)
-        if comp > max_comp:
-            max_comp = comp
-    return round(max_comp / n, 4)
+    boxes = [ModelBuilder._cube_world_obb(e) for e in doc.get("elements", []) if e.get("type", "cube") == "cube"]
+    groups = obb_components(boxes, tol=tol)
+    return round(len(groups[0]) / len(boxes), 4) if groups else 0.0
 
 
 def _has_srgb_chunk(png_path: Path) -> bool:
@@ -355,7 +306,7 @@ def _checker_count(rgb: np.ndarray) -> int:
 
 
 def _is_linear_ramp(L: np.ndarray) -> bool:
-    """True if face luma is a pure 2D affine ramp (continuous R^2 >= 0.90 OR quantized interior >= 88%)."""
+    """True if face luma is a pure 2D affine ramp (continuous R^2 >= 0.90 OR non-quiet quantized staircase >= 88%)."""
     h, w = L.shape
     if float(L.max() - L.min()) < 4.0:
         return False
@@ -372,15 +323,20 @@ def _is_linear_ramp(L: np.ndarray) -> bool:
     Li = L[1:-1, 1:-1]
     hi, wi = Li.shape
     if hi >= 4 and wi >= 4:
-        yvi = Li.ravel()
-        ul = np.unique(np.round(yvi, 2))
-        if len(ul) >= 3 and float(yvi.max() - yvi.min()) >= 4.0:
+        yvi = np.round(Li.ravel(), 2)
+        ul, cnts = np.unique(yvi, return_counts=True)
+        # Do not falsely penalize serene quiet-form faces (>=68% single dominant chip + localized bevel/AO)
+        dom_share = float(cnts.max()) / max(1, yvi.size)
+        if len(ul) >= 3 and float(yvi.max() - yvi.min()) >= 4.0 and dom_share < 0.68:
             yyi, xxi = np.indices((hi, wi), dtype=np.float64)
             Ai = np.stack([yyi.ravel(), xxi.ravel(), np.ones(hi * wi, dtype=np.float64)], axis=1)
             ci, *_ = np.linalg.lstsq(Ai, yvi, rcond=None)
             predi = Ai @ ci
+            ss_ri = float(((yvi - predi) ** 2).sum())
+            ss_ti = float(((yvi - yvi.mean()) ** 2).sum())
+            r2_i = (1.0 - ss_ri / ss_ti) if ss_ti > 1e-8 else 0.0
             snapped = ul[np.argmin(np.abs(predi[:, None] - ul[None, :]), axis=1)]
-            if float((np.abs(snapped - np.round(yvi, 2)) < 0.05).mean()) >= 0.88:
+            if r2_i >= 0.68 and float((np.abs(snapped - yvi) < 0.05).mean()) >= 0.88:
                 return True
     return False
 
@@ -418,7 +374,7 @@ def _body_writes_pixel_or_grid(stmts: list[ast.stmt]) -> bool:
     return False
 
 
-def score_code_hygiene(code: str, doc: dict[str, Any]) -> tuple[float, dict[str, Any], list[str]]:
+def score_code_hygiene(code: str, doc: dict[str, Any], focal_face_count: int | None = None) -> tuple[float, dict[str, Any], list[str]]:
     """Static AST anti-defensive / anti-laziness gate + real animation motion/closure check."""
     errs: list[str] = []
     penalty = 0.0
@@ -433,6 +389,14 @@ def score_code_hygiene(code: str, doc: dict[str, Any]) -> tuple[float, dict[str,
     uses_craft = False
     focal_art_calls = 0
 
+    class _Reachable(ast.NodeTransformer):
+        def visit_If(self, node: ast.If) -> Any:
+            if isinstance(node.test, ast.Constant):
+                branch = node.body if node.test.value else node.orelse
+                return self.generic_visit(ast.Module(body=branch, type_ignores=[])).body
+            return self.generic_visit(node)
+
+    tree = _Reachable().visit(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             if any(a.name == "mc3d_craft" or a.name.endswith(".mc3d_craft") for a in node.names):
@@ -441,7 +405,16 @@ def score_code_hygiene(code: str, doc: dict[str, Any]) -> tuple[float, dict[str,
             if node.module and (node.module == "mc3d_craft" or node.module.endswith(".mc3d_craft")):
                 uses_craft = True
         elif isinstance(node, ast.Call):
-            if isinstance(node.func, ast.Attribute) and node.func.attr in ("set_chart", "plane"):
+            if isinstance(node.func, ast.Attribute) and node.func.attr in (
+                "set_chart",
+                "plane",
+                "set_stencil",
+                "paint_flush_eyes",
+                "paint_eye_pair",
+                "recessed_eye_cavity",
+                "recessed_rune_socket",
+                "brush",
+            ):
                 focal_art_calls += 1
         elif isinstance(node, ast.ExceptHandler):
             body_trivial = all(
@@ -502,56 +475,51 @@ def score_code_hygiene(code: str, doc: dict[str, Any]) -> tuple[float, dict[str,
     if modulo_stripe_lines:
         penalty += 0.05
         errs.append(f"modulo_stripe_loop:L{modulo_stripe_lines[:4]}")
-    if uses_craft and focal_art_calls == 0:
+    if (uses_craft and focal_art_calls == 0) or focal_face_count == 0:
         penalty += 0.04
-        errs.append("route_b_zero_focal_art")
+        errs.append("route_b_zero_focal_art" if uses_craft else "zero_focal_art")
 
-    # Inspect emitted animations for real non-dummy motion & exact loop closure
+    max_rot_all = max_delta_deg = 0.0
+    loop_bad = invalid_tracks = 0
     anims = doc.get("animations", [])
-    max_rot_all = 0.0
-    has_real_motion = False
-    loop_bad = 0
-    for a in anims:
-        if not isinstance(a, dict):
+    for anim in anims:
+        if not isinstance(anim, dict):
+            invalid_tracks += 1
             continue
-        loop = str(a.get("loop", "once"))
-        length = float(a.get("length", 0.0))
-        for tr in a.get("animators", {}).values():
-            rkfs = sorted(
-                [k for k in tr.get("keyframes", []) if isinstance(k, dict) and k.get("channel") == "rotation"],
-                key=lambda x: float(x.get("time", 0.0)),
-            )
-            t_max = 0.0
-            for k in rkfs:
-                dps = k.get("data_points", [])
-                if dps:
-                    dp = dps[0]
-                    for ax in ("x", "y", "z"):
-                        try:
-                            t_max = max(t_max, abs(float(dp.get(ax, 0.0))))
-                        except (TypeError, ValueError):
-                            pass
-            max_rot_all = max(max_rot_all, t_max)
-            if len(rkfs) >= 3 and t_max >= 1.5:
-                has_real_motion = True
-            if loop == "loop" and len(rkfs) >= 2 and length > 0.0:
-                if abs(float(rkfs[0].get("time", -1.0))) < 1e-3 and abs(float(rkfs[-1].get("time", -1.0)) - length) < 1e-2:
-                    p0 = rkfs[0].get("data_points", [{}])[0]
-                    p1 = rkfs[-1].get("data_points", [{}])[-1]
-                    for ax in ("x", "y", "z"):
-                        try:
-                            d = abs(float(p0.get(ax, 0.0)) - float(p1.get(ax, 0.0))) % 360.0
-                        except (TypeError, ValueError):
-                            d = 180.0
-                        d = min(d, 360.0 - d)
-                        if d > 0.01:
-                            loop_bad += 1
-                            break
+        loop = anim.get("loop") == "loop"
+        for track in anim.get("animators", {}).values():
+            if track.get("type", "bone") != "bone":
+                continue
+            keys = [k for k in track.get("keyframes", []) if k.get("channel") == "rotation"]
+            if not keys:
+                continue
+            try:
+                length = float(anim.get("length", 0))
+                keys.sort(key=lambda k: float(k["time"]))
+                times = np.array([float(k["time"]) for k in keys])
+                values = np.array([[float(p.get(axis, 0)) for axis in "xyz"]
+                                   for k in keys for p in (k["data_points"][0], k["data_points"][-1])])
+            except (KeyError, IndexError, TypeError, ValueError, AttributeError):
+                invalid_tracks += 1
+                continue
+            if (not np.isfinite(values).all() or not np.isfinite(times).all() or
+                    not math.isfinite(length) or (np.diff(times) <= 0).any()):
+                invalid_tracks += 1
+                continue
+            max_rot_all = max(max_rot_all, float(np.abs(values).max()))
+            if len(keys) >= 3:
+                # Compare within one track, never across unrelated bones or axes.
+                delta = float(np.ptp(values[::2], axis=0).max())
+                max_delta_deg = max(max_delta_deg, delta)
+            if loop and len(keys) >= 2:
+                gap = np.abs((values[-1] - values[0] + 180.0) % 360.0 - 180.0)
+                if length <= 0 or times[0] != 0 or times[-1] != length or gap.max() > 1e-7:
+                    loop_bad += 1
 
-    anim_ok = bool(anims) and has_real_motion and loop_bad == 0
+    anim_ok = bool(anims) and max_delta_deg >= 1.5 and loop_bad == 0 and invalid_tracks == 0
     if not anim_ok:
         penalty += 0.04
-        errs.append(f"dummy_or_unclosed_animation:max_rot={round(max_rot_all, 2)},loop_bad={loop_bad}")
+        errs.append(f"dummy_or_unclosed_animation:max_delta={round(max_delta_deg, 2)},loop_bad={loop_bad},invalid={invalid_tracks}")
 
     meta = {
         "silent_except_lines": silent_except_lines,
@@ -560,14 +528,129 @@ def score_code_hygiene(code: str, doc: dict[str, Any]) -> tuple[float, dict[str,
         "uses_mc3d_craft": uses_craft,
         "focal_art_calls": focal_art_calls,
         "anim_ok": anim_ok,
+        "anim_max_delta_deg": max_delta_deg,
+        "max_delta_deg": max_delta_deg,
+        "focal_face_count": focal_face_count,
         "anim_max_rot_deg": round(max_rot_all, 2),
         "anim_loop_mismatches": loop_bad,
     }
     return round(penalty, 4), meta, errs
 
 
+def _texture_periods(luma: np.ndarray, opaque: np.ndarray) -> dict[str, int]:
+    """Find a return to the same pattern after a distinct half-cycle.
+
+    Comparing shifted differences also catches repeated stamps laid over an
+    affine light field. Flat regions and transparent samples supply no evidence.
+    """
+    h, w = luma.shape
+    if min(h, w) < 2 or max(h, w) < 4 or opaque.sum() < 12 or np.ptp(luma[opaque]) < 3:
+        return {}
+    periods = {}
+    for label, dy, dx in (("vertical", 0, 1), ("horizontal", 1, 0),
+                          ("diagonal", 1, 1), ("anti_diagonal", 1, -1)):
+        extent = min(h, w) if dx and dy else (h if dy else w)
+        if extent < 4:
+            continue
+        level = luma if dx >= 0 else luma[:, ::-1]
+        mask = opaque if dx >= 0 else opaque[:, ::-1]
+        similarity = [0.0]
+        for k in range(1, min(16, extent // 2) + 1):
+            y, x = k * dy, k * abs(dx)
+            valid = mask[y:, x:] & mask[:h-y, :w-x]
+            if valid.sum() < 8:
+                similarity.append(0.0)
+                continue
+            first, second = level[:h-y, :w-x][valid], level[y:, x:][valid]
+            diff = second - first
+            # A constant difference may be scene lighting. It must have a
+            # substantially worse intervening shift to qualify as a repeat.
+            same = float((np.abs(diff) < 0.6).mean())
+            if extent >= 3 * k:
+                same = max(same, float((np.abs(diff - diff.mean()) < 0.6).mean()))
+            similarity.append(same)
+            if k < 2 or same < 0.70 or same - similarity[k // 2] < 0.28:
+                continue
+            if min(np.std(first), np.std(second)) < 1.5:
+                continue
+            # Reject a single light/dark boundary, or a diagonal shift
+            # that merely moves *all* of the samples onto a darker plane.
+            half = k // 2
+            sy, sx = half * dy, half * abs(dx)
+            middle = level[sy:h-y+sy, sx:w-x+sx][valid]
+            active = mask[sy:h-y+sy, sx:w-x+sx][valid]
+            residual = (middle - (first + diff * half / k))[active]
+            if (residual > 1).sum() < 2 or (residual < -1).sum() < 2:
+                continue
+            if dx and dy and same < 0.88:
+                continue
+            periods[label] = k
+            break
+    return periods
+
+
+def _highlight_signature(luma: np.ndarray) -> tuple | None:
+    """Normalize a high-contrast inner slash by its intercept and orientation.
+
+    Smaller non-linear stamps are compared by exact footprint at the same
+    relative location. Reflection and changes in overall illumination are OK.
+    """
+    h, w = luma.shape
+    if min(h, w) < 6:
+        return None
+    inner = luma[1:-1, 1:-1]
+    bright = inner > float(np.median(inner)) + 4.0
+    y, x = np.nonzero(bright)
+    if len(x) < 4 or len(x) > inner.size * 0.48:
+        return None
+    if min(np.ptp(y), np.ptp(x)) >= 2:
+        for xx in (x, w - 3 - x):
+            sums = xx + y
+            if np.ptp(sums) <= 2:
+                low, high = int(sums.min()), int(sums.max())
+                # Count expected cells in the diagonal strip, including clipping at the face edges.
+                area = sum(max(0, min(w - 3, t) - max(0, t - h + 3) + 1) for t in range(low, high + 1))
+                if len(x) >= 0.80 * area:
+                    return ("slash", round(2 * (low + high + 3) / w))
+    # A full-width lighting step is not a localized stamp.
+    if np.ptp(y) >= h - 3 or np.ptp(x) >= w - 3:
+        return None
+    if np.ptp(y) < 1 or np.ptp(x) < 1 or len(x) > 40:
+        return None
+    patch = bright[y.min():y.max()+1, x.min():x.max()+1]
+    return ("stamp", patch.shape, min(patch.tobytes(), patch[:, ::-1].tobytes()),
+            round(4 * min(x.mean()+1, w-2-x.mean()) / w), round(4 * (y.mean()+1) / h))
+
+
+def _part_family(name: str) -> str:
+    return re.sub(r"_(?:[fb]?[lr]|left|right)(?=_|[.]|$)", "", name.lower())
+
+
+def _exposed_detail(element: dict, face: str, owner: int, boxes: list[tuple],
+                    rgb: np.ndarray, opaque: np.ndarray) -> bool:
+    """Require actual contrast in both directions on texels outside other solids."""
+    if face not in FACE_QUADS or min(opaque.shape) < 3 or opaque.sum() < 6:
+        return False
+    if np.ptp(rgb[opaque], axis=0).max() < 16:
+        return False
+    dx = np.abs(np.diff(rgb, axis=1)).max(axis=2) >= 8
+    dy = np.abs(np.diff(rgb, axis=0)).max(axis=2) >= 8
+    if dx.sum() < 2 or dy.sum() < 2:
+        return False
+    h, w = opaque.shape
+    points, _ = ModelBuilder._project_face_world(element, face, w, h)
+    visible = opaque.copy()
+    lo, hi = points.min(axis=(0, 1)), points.max(axis=(0, 1))
+    for i, (center, rot, half, extent) in enumerate(boxes):
+        if i == owner or min(half) <= 0 or (center + extent < lo).any() or (center - extent > hi).any():
+            continue
+        visible &= ~np.all(np.abs((points - center) @ rot) < half - 1e-7, axis=2)
+    return bool((dx & visible[:, :-1] & visible[:, 1:]).sum() >= 2 and
+                (dy & visible[:-1] & visible[1:]).sum() >= 2)
+
+
 def audit_anti_gradient_and_labpbr(
-    doc: dict[str, Any], tex_dir: Path, texture_mode: str
+    doc: dict[str, Any], tex_dir: Path, texture_mode: str, category: str = "prop"
 ) -> tuple[float, dict[str, Any], list[str]]:
     """Anti-gradient/stripe, coplanar Z-fighting, opaque-gutter, and LabPBR physical-separation penalty gate."""
     errs: list[str] = []
@@ -579,16 +662,26 @@ def audit_anti_gradient_and_labpbr(
     owners = np.zeros((ah, aw), dtype=np.uint16)
     large_faces = linear_ramp_faces = grad_or_stripe = large8_faces = large8_gs = 0
     em_bleed = 0
+    periodic = {}
+    strong_periods = set()
+    grooves = {"vertical": [], "horizontal": []}
+    signatures: dict[tuple, list[tuple[str, str]]] = {}
+    focal_faces = set()
+    fragmented = inspected = 0
+    tagged = bool(doc.get("meta", {}).get("mc3d_version"))
+    cubes = [e for e in doc.get("elements", []) if e.get("type", "cube") == "cube"]
+    boxes = []
+    for element in cubes:
+        center, rot, half = ModelBuilder._cube_world_obb(element)
+        boxes.append((center, rot, half, np.abs(rot) @ half))
 
     chans: dict[str, np.ndarray] = {"albedo": alb}
     if texture_mode == "labpbr_6ch":
         for ch, cmode in (("normal", "RGB"), ("roughness", "L"), ("metallic", "L"), ("height", "L"), ("emissive", "RGB")):
             chans[ch] = np.array(Image.open(tex_dir / f"{ch}.png").convert(cmode))
 
-    for e in doc.get("elements", []):
-        if e.get("type", "cube") != "cube":
-            continue
-        for f in e.get("faces", {}).values():
+    for index, e in enumerate(cubes):
+        for face_name, f in e.get("faces", {}).items():
             if not isinstance(f, dict) or "uv" not in f:
                 continue
             u0, v0, u1, v1 = [float(v) for v in f["uv"]]
@@ -599,11 +692,49 @@ def audit_anti_gradient_and_labpbr(
             owners[y0:y1, x0:x1] += 1
             p_alb = alb[y0:y1, x0:x1]
             ph, pw = p_alb.shape[:2]
-            if (p_alb[:, :, 3] == 255).all() and ph >= 6 and pw >= 6:
+            name = str(e.get("name", e.get("uuid", index)))
+            face_id = f"{name}.{face_name}"
+            rgb = p_alb[:, :, :3].astype(np.float64)
+            L = (rgb @ np.array([0.2126, 0.7152, 0.0722])) / 2.55
+            opaque = p_alb[:, :, 3] >= 128
+            periods = _texture_periods(L, opaque)
+            if periods:
+                periodic[face_id] = periods
+                for direction, k in periods.items():
+                    length = {"vertical": pw, "horizontal": ph}.get(direction, min(ph, pw))
+                    if length >= 3 * k:
+                        strong_periods.add(face_id)
+            if opaque.all() and min(ph, pw) >= 5:
+                signature = _highlight_signature(L)
+                if signature:
+                    signatures.setdefault(signature, []).append((face_id, _part_family(name)))
+                # Dense unrelated interior changes on non-focal creature surfaces.
+                inner = L[1:-1, 1:-1]
+                edges = [np.count_nonzero(np.abs(np.diff(inner, axis=ax)) > 3) for ax in (0, 1)]
+                inspected += 1
+                fragmented += int(min(edges) > 0 and sum(edges) > 0.25 * (2 * inner.size - sum(inner.shape))
+                                  and np.unique(L, return_counts=True)[1].max() < 0.70 * L.size)
+            if min(ph, pw) >= 7 and opaque.all():
+                # Recurrent near-full-length recessed joints may have irregular spacing.
+                relief = chans["height"][y0:y1, x0:x1] if "height" in chans else L
+                for label, field in (("vertical", relief), ("horizontal", relief.T)):
+                    dark = field < np.median(field) - (5 if "height" in chans else 7)
+                    # A groove has two flanks. A shaded half-plane has only one.
+                    depth = dark.mean(axis=0)
+                    if ((depth[1:-1] >= 0.88) & (depth[:-2] < 0.60) & (depth[2:] < 0.60)).any():
+                        grooves[label].append(face_id)
+            if (not tagged or f.get("mc3d_art")) and face_id not in strong_periods:
+                if _exposed_detail(e, face_name, index, boxes, rgb, opaque):
+                    focal_faces.add(face_id)
+            if opaque.all() and ph >= 6 and pw >= 6:
                 large_faces += 1
-                rgb = p_alb[:, :, :3].astype(np.float64)
-                L = (0.2126 * rgb[:, :, 0] + 0.7152 * rgb[:, :, 1] + 0.0722 * rgb[:, :, 2]) / 2.55
-                is_hs = (float(L.std()) >= 1.5) and (float((L.std(axis=1) < 1.0).mean()) >= 0.75)
+                ss_tot_f = float(((L - L.mean()) ** 2).sum())
+                eta2_y = (pw * float(((L.mean(axis=1) - L.mean()) ** 2).sum()) / ss_tot_f) if ss_tot_f > 1e-8 else 0.0
+                # A single dorsal-to-ventral tone boundary is ordinary form lighting.
+                # A band must turn back. Monotone affine ramps have a separate test.
+                steps = np.diff(L.mean(axis=1))
+                is_hs = (float(L.std()) >= 1.5 and float((L.std(axis=1) < 1.0).mean()) >= 0.75
+                         and eta2_y >= 0.78 and steps.min() < -1.0 and steps.max() > 1.0)
                 is_lr = _is_linear_ramp(L)
                 if is_lr:
                     linear_ramp_faces += 1
@@ -632,6 +763,46 @@ def audit_anti_gradient_and_labpbr(
     gs_pct = round(100.0 * grad_or_stripe / max(1, large_faces), 1)
     lg8_pct = round(100.0 * large8_gs / max(1, large8_faces), 1)
     coplanar_hits = detect_coplanar_zfighting(doc)
+    atlas_fill_ratio = round(float((owners > 0).mean()), 4)
+    face_ppus: list[float] = []
+    elongated_texels = 0
+    for e in doc.get("elements", []):
+        if e.get("type", "cube") != "cube":
+            continue
+        fr, to = [float(v) for v in e["from"]], [float(v) for v in e["to"]]
+        dims = [abs(to[i] - fr[i]) for i in range(3)]
+        face_dims = {
+            "north": (dims[0], dims[1]), "south": (dims[0], dims[1]),
+            "east": (dims[2], dims[1]), "west": (dims[2], dims[1]),
+            "up": (dims[0], dims[2]), "down": (dims[0], dims[2]),
+        }
+        for fname, f in (e.get("faces") or {}).items():
+            if not isinstance(f, dict) or "uv" not in f or fname not in face_dims:
+                continue
+            bw, bh = face_dims[fname]
+            if bw <= 0 or bh <= 0:
+                continue
+            u0, v0, u1, v1 = [float(v) for v in f["uv"]]
+            pw_px = abs(u1 - u0) * sx
+            ph_px = abs(v1 - v0) * sy
+            if pw_px > 0 and ph_px > 0:
+                pu, pv = pw_px / bw, ph_px / bh
+                elongated_texels += int(max(pu, pv) > 1.25 * min(pu, pv) + 1e-8)
+            if pw_px >= 2.0 and ph_px >= 2.0:
+                face_ppus.append(math.sqrt((pw_px * ph_px) / max(1e-4, bw * bh)))
+    median_ppu = float(np.median(face_ppus)) if face_ppus else 0.0
+    repeated = set()
+    slashes = set()
+    for signature, hits in signatures.items():
+        if len({family for _, family in hits}) >= (2 if signature[0] == "slash" else 3):
+            repeated.update(face_id for face_id, _ in hits)
+            if signature[0] == "slash":
+                slashes.update(face_id for face_id, _ in hits)
+    focal_faces -= repeated
+    repeated_period = len({_part_family(face) for face in periodic}) >= 2 or bool(strong_periods)
+    if repeated_period:
+        focal_faces.difference_update(periodic)
+    stripe_count = max(len(faces) for faces in grooves.values())
 
     meta: dict[str, Any] = {
         "linear_ramp_pct": lr_pct,
@@ -639,8 +810,39 @@ def audit_anti_gradient_and_labpbr(
         "large8_grad_stripe_pct": lg8_pct,
         "coplanar_zfight_pairs": len(coplanar_hits),
         "coplanar_zfight_examples": coplanar_hits[:3],
+        "atlas_fill_ratio": atlas_fill_ratio,
+        "median_ppu": round(median_ppu, 3),
+        "texel_aspect_gt_125_count": elongated_texels,
+        "periodic_face_count": len(periodic),
+        "periodic_faces": periodic,
+        "vertical_stripe_faces": len(grooves["vertical"]),
+        "horizontal_stripe_faces": len(grooves["horizontal"]),
+        "fragmented_face_count": fragmented,
+        "repeated_motif_count": len(repeated),
+        "repeated_slash_count": len(slashes),
+        "repeated_motif_examples": sorted(repeated)[:6],
+        "focal_face_count": len(focal_faces),
     }
     penalty = 0.0
+    # A pair of eyes or one mirrored ornament is weak evidence by itself.
+    if repeated_period:
+        penalty += 0.05
+        errs.append(f"periodic_face_count={len(periodic)}")
+    if stripe_count >= max(6, large_faces * 0.15):
+        penalty += 0.05
+        errs.append(f"repeated_stripe_faces={stripe_count}")
+    if repeated:
+        penalty += 0.05
+        errs.append(f"repeated_motif_count={len(repeated)}")
+    if category in ("creature", "endemic") and fragmented >= max(8, inspected * 0.30):
+        penalty += 0.04
+        errs.append(f"fragmented_faces={fragmented}/{inspected}")
+    if aw == ah == 512 and category in ("prop", "weapon") and median_ppu > 3.5:
+        penalty += 0.03
+        errs.append(f"high_atlas_ppu={median_ppu:.3f} (>3.50 on 512px)")
+    if aw >= 512 and ah >= 512 and 0.0 < median_ppu < 1.30:
+        penalty += 0.03
+        errs.append(f"low_atlas_ppu={median_ppu} (<1.30 on 512px)")
     if lr_pct > 15.0:
         penalty += 0.06
         errs.append(f"linear_ramp_pct={lr_pct}% (>15.0%)")
@@ -829,6 +1031,7 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
     min_y = 1e9
     xs, ys, zs = [], [], []
 
+    boxes = []
     for e in cubes:
         rot = e.get("rotation", [0.0, 0.0, 0.0])
         nz = sum(1 for a in rot if abs(float(a)) > 1e-4)
@@ -838,7 +1041,8 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
             single_axis += 1
         else:
             multi_axis += 1
-        (lo, hi), _, _ = _extract_cube_world_geom(e)
+        (lo, hi), box, _ = _extract_cube_world_geom(e)
+        boxes.append(box)
         xs.extend([float(lo[0]), float(hi[0])])
         ys.extend([float(lo[1]), float(hi[1])])
         zs.extend([float(lo[2]), float(hi[2])])
@@ -857,7 +1061,18 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
     thin_pct = (thin_solid + cutout_planes) / n
 
     # Exact 15-axis SAT rotated world-space OBB connectivity (tol = 0.15 BB)
-    obb_connected_ratio = compute_obb_connectivity(doc, tol=0.15)
+    obb_connected_ratio = len(obb_components(boxes, tol=0.15)[0]) / n
+    strict = obb_components(boxes, tol=0.0)
+    strict_ratio = len(strict[0]) / n
+    slopes = exposed_slope_ratios(cubes, boxes, infer_legacy=not doc.get("meta", {}).get("mc3d_version"))
+    buried = [name for name, ratio in slopes.items() if ratio < 0.10]
+    # Check the head locally. Tiny rotations on unrelated limbs cannot earn a sculpted head.
+    head = [e for e in cubes if re.search(r"head|skull|cranium|brow|snout|muzzle|cheek|jaw|temple|crown",
+                                          e.get("name", ""), re.I)]
+    head_turn = any(slopes.get(e.get("name"), 1) >= 0.1 and
+                    any(abs((float(angle) + 45) % 90 - 45) >= 8 for angle in e.get("rotation", []))
+                    for e in head)
+    head_boxy = category in ("creature", "endemic") and not head_turn and (bool(head) or ortho_pct == 1)
 
     root_uuids = {item["uuid"] for item in doc.get("outliner", []) if isinstance(item, dict) and item.get("uuid")}
     non_root_pos = 0
@@ -887,7 +1102,7 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
     pts = 0.0
     if 22 <= n <= 130:
         pts += 0.03
-    if orient_ok:
+    if orient_ok and not head_boxy:
         pts += 0.03
     if thin_ok:
         pts += 0.03
@@ -907,6 +1122,12 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
         "thin_pct": round(thin_pct, 3),
         "min_y_bb": round(min_y, 4),
         "obb_connected_ratio": round(obb_connected_ratio, 4),
+        "strict_obb_connected_ratio": round(strict_ratio, 4),
+        "detached_components": [[cubes[i].get("name", str(i)) for i in group] for group in strict[1:]],
+        "exposed_slope_ratios": slopes,
+        "buried_slope_count": len(buried),
+        "buried_slopes": buried,
+        "boxy_head": head_boxy,
         "connected_ratio": round(obb_connected_ratio, 4),
         "depth_ok": depth_ok,
         "non_root_pos_kf": non_root_pos,
@@ -1098,10 +1319,16 @@ def evaluate_rollout(
                     breakdown["errors"].extend(a_json["errors"][:5])
 
         # Anti-gradient / coplanar Z-fight / opaque-gutter / LabPBR physical separation gate
-        craft_pen, craft_meta, craft_errs = audit_anti_gradient_and_labpbr(doc, tex_dir, texture_mode)
+        craft_pen, craft_meta, craft_errs = audit_anti_gradient_and_labpbr(doc, albedo_path.parent, texture_mode, category)
         # Static AST anti-defensive / anti-laziness + real animation motion gate
-        hyg_pen, hyg_meta, hyg_errs = score_code_hygiene(code, doc)
+        hyg_pen, hyg_meta, hyg_errs = score_code_hygiene(code, doc, craft_meta["focal_face_count"])
 
+        if geom_meta.get("strict_obb_connected_ratio", 0) < 0.96:
+            craft_pen += 0.08
+            craft_errs.append(f"strict_obb_connected_ratio={geom_meta.get('strict_obb_connected_ratio', 0)} (<0.96)")
+        if geom_meta.get("buried_slope_count", 0):
+            craft_pen += 0.03
+            craft_errs.append(f"buried_slope_count={geom_meta['buried_slope_count']}")
         total_pen = round(craft_pen + hyg_pen, 4)
         breakdown["r_craft_penalty"] = total_pen
         breakdown["craft_meta"] = craft_meta
@@ -1112,6 +1339,219 @@ def evaluate_rollout(
         total = breakdown["r_exec"] + breakdown["r_compile"] + breakdown["r_audit"] + breakdown["r_geom"] - total_pen
         breakdown["reward"] = round(min(1.0, max(0.0, total)), 4)
         return breakdown
+
+
+def _spatial_equal(x: Any, y: Any) -> bool:
+    if isinstance(x, list):
+        return isinstance(y, list) and len(x) == len(y) and all(_spatial_equal(a, b) for a, b in zip(x, y))
+    if type(x) is int:
+        return type(y) in (int, float) and y == x
+    return x == y
+
+
+def evaluate_spatial_rollout(completion: str, item: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic verifier for `mc_spatial_exact` sentinel prompts."""
+    expected_id = item.get("question_id") or item.get("id", "")
+    expected_ans = item.get("expected_answer")
+    out: dict[str, Any] = {
+        "verifier": "mc_spatial_exact",
+        "reward": 0.0,
+        "r_exec": 0.0,
+        "r_compile": 0.0,
+        "r_audit": 0.0,
+        "r_geom": 0.0,
+        "r_craft_penalty": 0.0,
+        "errors": [],
+    }
+    s = (completion or "").strip()
+    candidates = [s]
+    candidates.extend(reversed(re.findall(r"```(?:json)?\s*([\s\S]*?)```", s)))
+    candidates.extend(reversed([ln.strip() for ln in s.splitlines() if ln.strip().startswith("{") and ln.strip().endswith("}")]))
+    parsed = None
+    for cand in candidates:
+        try:
+            obj = json.loads(cand)
+            if isinstance(obj, dict) and "answer" in obj and obj.get("id") in (None, expected_id):
+                parsed = obj
+                break
+        except Exception:
+            continue
+    if parsed is None:
+        out["errors"].append("invalid_spatial_json")
+        return out
+    out["r_exec"] = 0.20
+    if _spatial_equal(expected_ans, parsed["answer"]):
+        out["r_compile"] = 0.30
+        out["r_audit"] = 0.30
+        out["r_geom"] = 0.20
+        out["reward"] = 1.0
+    else:
+        out["reward"] = 0.20
+        out["errors"].append(f"spatial_mismatch:expected={expected_ans},got={parsed['answer']}")
+    return out
+
+
+TRACK_G_VERIFIER_SIGNATURES: dict[str, tuple[list[str], bool]] = {
+    # verifier_name -> (required domain tokens/patterns, can_run_pure_python)
+    "verify_cuboid_connectivity": (["cube", "origin", "rotation", "sat", "components"], True),
+    "verify_manifold_canopy_skin": (["weight", "4", "loop_triangles", "uv"], False),
+    "verify_filtering_separation": (["closest", "linear", "cubic", "mixrgb", "rotation_mode", "xyz", "use_fake_user"], False),
+    "verify_subframe_biomechanics": (["quaternion", "swing", "twist", "0.90", "0.24", "cop", "ik"], True),
+    "verify_optics_and_framing": (["1.337", "euler", "caustic", "cos", "wrap"], True),
+    "verify_provenance_and_pixel_qa": (["sha256", "blend_sha256", "mad", "ndc", "0.97", "ray"], False),
+    "verify_clean_room_scrubber": (["references", "sbs", "comparison", "sha256", "prompt", "images", "dpo"], True),
+}
+
+
+def evaluate_track_g_code_rollout(
+    completion: str,
+    item: dict[str, Any],
+    timeout_sec: int = 25,
+    python_exe: str | None = None,
+) -> dict[str, Any]:
+    """Deterministic AST + invariant + pure-Python sandbox verifier for Track G RLVR prompts."""
+    verifier = item.get("verifier", "track_g_code_gate")
+    out: dict[str, Any] = {
+        "verifier": verifier,
+        "reward": 0.0,
+        "r_exec": 0.0,
+        "r_compile": 0.0,
+        "r_audit": 0.0,
+        "r_geom": 0.0,
+        "r_craft_penalty": 0.0,
+        "errors": [],
+    }
+    code = extract_python_code(completion)
+    if not code:
+        out["errors"].append("no_python_code_block")
+        return out
+    for pat in FORBIDDEN_CODE_PATTERNS:
+        if pat.search(code):
+            out["errors"].append(f"forbidden_import_or_call:{pat.pattern}")
+            return out
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as exc:
+        out["errors"].append(f"syntax_error:{exc}")
+        return out
+
+    # Anti-defensive AST check (ban silent except: pass / bare except)
+    silent_except = 0
+    defs = 0
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            defs += 1
+        elif isinstance(node, ast.ExceptHandler):
+            if node.type is None or (len(node.body) == 1 and isinstance(node.body[0], ast.Pass)):
+                silent_except += 1
+    if defs == 0 or len(code.splitlines()) < 15:
+        out["errors"].append("trivial_or_stub_script")
+        return out
+    out["r_exec"] = 0.20
+
+    # Check domain-specific invariant tokens & assertions
+    low = code.lower()
+    req_tokens, _ = TRACK_G_VERIFIER_SIGNATURES.get(verifier, ([], False))
+    hits = sum(1 for tok in req_tokens if tok in low)
+    hit_ratio = hits / max(1, len(req_tokens))
+    has_assert_or_check = ("assert " in code) or ("raise " in code) or ("return " in code)
+    inv_pts = 0.35 * min(1.0, hit_ratio * 1.4) + (0.05 if has_assert_or_check else 0.0)
+    out["r_audit"] = round(min(0.40, inv_pts), 4)
+
+    uses_bpy = bool(re.search(r"\b(?:import\s+bpy|from\s+bpy\b|import\s+bmesh|from\s+mathutils\b)", code))
+    if not uses_bpy:
+        py = python_exe or sys.executable
+        with tempfile.TemporaryDirectory(prefix="mc3d_tg_") as tmp:
+            sp = Path(tmp) / "task.py"
+            sp.write_text(code, encoding="utf-8")
+            try:
+                proc = subprocess.run(
+                    [py, str(sp)],
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": tmp},
+                )
+                if proc.returncode == 0:
+                    out["r_compile"] = 0.30
+                    out["r_geom"] = 0.10
+                else:
+                    out["r_compile"] = 0.10
+                    out["errors"].append(f"exec_failed:{(proc.stderr or proc.stdout).strip()[:200]}")
+            except subprocess.TimeoutExpired:
+                out["errors"].append("track_g_timeout")
+    else:
+        # Blender bpy script cannot execute headless without Blender in GRPO worker: verify static structure + guards
+        has_blender_guard = any(
+            k in low for k in ("rotation_mode", "use_fake_user", "loop_triangles", "outputmaterial", "to_swing_twist", "bvhtree", "blend_sha256", "bsdfglass")
+        )
+        out["r_compile"] = 0.30 if has_blender_guard else 0.15
+        out["r_geom"] = 0.10 if defs >= 2 else 0.05
+
+    if silent_except > 0:
+        out["r_craft_penalty"] = 0.10
+        out["errors"].append(f"silent_except={silent_except}")
+
+    out["reward"] = round(min(1.0, max(0.0, out["r_exec"] + out["r_compile"] + out["r_audit"] + out["r_geom"] - out["r_craft_penalty"])), 4)
+    return out
+
+
+def evaluate_tide_station_rollout(completion: str, item: dict[str, Any]) -> dict[str, Any]:
+    """Deterministic structured-rubric verifier for Tide Station open tasks."""
+    out: dict[str, Any] = {
+        "verifier": "tide_station_rubric",
+        "reward": 0.0,
+        "r_exec": 0.0,
+        "r_compile": 0.0,
+        "r_audit": 0.0,
+        "r_geom": 0.0,
+        "r_craft_penalty": 0.0,
+        "errors": [],
+    }
+    txt = (completion or "").strip()
+    if len(txt) < 180:
+        out["errors"].append("too_short")
+        return out
+    out["r_exec"] = 0.20
+    has_struct = any(k in txt for k in ("###", "```", "坐标", "补丁", "校验", "验收"))
+    out["r_compile"] = 0.25 if has_struct else 0.10
+    checks = item.get("review_checks") or []
+    matched = sum(1 for ck in checks if any(tok in txt for tok in re.findall(r"[A-Za-z0-9_]+|[\u4e00-\u9fff]{2,}", ck) if len(tok) >= 2))
+    out["r_audit"] = round(0.40 * (matched / max(1, len(checks))), 4)
+    honest_boundary = any(k in txt for k in ("待验", "未实测", "引擎复验", "实机", "验收"))
+    out["r_geom"] = 0.15 if honest_boundary else 0.05
+    out["reward"] = round(min(1.0, out["r_exec"] + out["r_compile"] + out["r_audit"] + out["r_geom"]), 4)
+    return out
+
+
+def evaluate_prompt_rollout(
+    completion: str,
+    item: dict[str, Any],
+    *,
+    verifiers_dir: Path | None = None,
+    timeout_sec: int = 35,
+    python_exe: str | None = None,
+) -> dict[str, Any]:
+    """Unified RLVR v5 router across single-asset .bbmodel, Track G code gates, spatial sentinels, and Tide Station."""
+    verifier = item.get("verifier") or "bbmodel_labpbr_single_asset"
+    if verifier == "mc_spatial_exact":
+        return evaluate_spatial_rollout(completion, item)
+    if verifier.startswith("verify_") or item.get("route") == "track_g_code_gate":
+        return evaluate_track_g_code_rollout(completion, item, timeout_sec=min(timeout_sec, 25), python_exe=python_exe)
+    if verifier == "tide_station_rubric":
+        return evaluate_tide_station_rollout(completion, item)
+    res = evaluate_rollout(
+        completion,
+        item["asset_id"],
+        item.get("category", "prop"),
+        item.get("texture_mode", "labpbr_6ch"),
+        verifiers_dir=verifiers_dir,
+        timeout_sec=timeout_sec,
+        python_exe=python_exe,
+    )
+    res["verifier"] = verifier
+    return res
 
 
 def main() -> None:

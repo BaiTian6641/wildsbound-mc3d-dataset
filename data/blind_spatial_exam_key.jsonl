@@ -1,0 +1,96 @@
+{"id": "S20261231-00001", "task": "views", "answer": [9, 0]}
+{"id": "S20261231-00002", "task": "views", "answer": [-7, -14]}
+{"id": "S20261231-00003", "task": "uv", "answer": [5, 16, 10, 18]}
+{"id": "S20261231-00004", "task": "hierarchy", "answer": [-6, 2, 13]}
+{"id": "S20261231-00005", "task": "uv", "answer": [1, 20, 7, 28]}
+{"id": "S20261231-00006", "task": "ambiguity", "answer": "unknown"}
+{"id": "S20261231-00007", "task": "pivot", "answer": [17, 28, -3]}
+{"id": "S20261231-00008", "task": "contact", "answer": [-13, 4, 0]}
+{"id": "S20261231-00009", "task": "occlusion", "answer": 2}
+{"id": "S20261231-00010", "task": "pivot", "answer": [0, 15, 3]}
+{"id": "S20261231-00011", "task": "hierarchy", "answer": [10, 4, -1]}
+{"id": "S20261231-00012", "task": "contact", "answer": [-4, -1, 11]}
+{"id": "S20261231-00013", "task": "mirror", "answer": [-2, 2, -1, 8, 5]}
+{"id": "S20261231-00014", "task": "contact", "answer": [-6, -6, 5]}
+{"id": "S20261231-00015", "task": "occlusion", "answer": 0}
+{"id": "S20261231-00016", "task": "mirror", "answer": [-9, -4, 5, 8, 3]}
+{"id": "S20261231-00017", "task": "occlusion", "answer": 0}
+{"id": "S20261231-00018", "task": "uv", "answer": [1, 20, 3, 28]}
+{"id": "S20261231-00019", "task": "uv", "answer": [8, 30, 17, 32]}
+{"id": "S20261231-00020", "task": "ambiguity", "answer": 11}
+{"id": "S20261231-00021", "task": "contact", "answer": [-7, 6, -4]}
+{"id": "S20261231-00022", "task": "pivot", "answer": [-11, 4, 0]}
+{"id": "S20261231-00023", "task": "pivot", "answer": [5, 22, -6]}
+{"id": "S20261231-00024", "task": "contact", "answer": [-6, -12, 4]}
+{"id": "S20261231-00025", "task": "views", "answer": [-5, -5]}
+{"id": "S20261231-00026", "task": "contact", "answer": [-10, -4, 8]}
+{"id": "S20261231-00027", "task": "pivot", "answer": [-6, 27, -18]}
+{"id": "S20261231-00028", "task": "uv", "answer": [1, 31, 4, 45]}
+{"id": "S20261231-00029", "task": "uv", "answer": [31, 5, 42, 14]}
+{"id": "S20261231-00030", "task": "occlusion", "answer": 0}
+{"id": "S20261231-00031", "task": "contact", "answer": [-5, -1, 11]}
+{"id": "S20261231-00032", "task": "occlusion", "answer": 2}
+{"id": "S20261231-00033", "task": "views", "answer": [6, -8]}
+{"id": "S20261231-00034", "task": "mirror", "answer": [-4, -2, -6, 9, -8]}
+{"id": "S20261231-00035", "task": "mirror", "answer": [-6, -3, 0, 15, -5]}
+{"id": "S20261231-00036", "task": "hierarchy", "answer": [8, 4, 10]}
+{"id": "S20261231-00037", "task": "mirror", "answer": [-8, -5, -6, 5, 8]}
+{"id": "S20261231-00038", "task": "occlusion", "answer": 0}
+{"id": "S20261231-00039", "task": "ambiguity", "answer": "unknown"}
+{"id": "S20261231-00040", "task": "hierarchy", "answer": [-3, 2, 2]}
+{"id": "S20261231-00041", "task": "mirror", "answer": [-4, 3, 0, 20, -1]}
+{"id": "S20261231-00042", "task": "uv", "answer": [11, 15, 16, 21]}
+{"id": "S20261231-00043", "task": "ambiguity", "answer": 4}
+{"id": "S20261231-00044", "task": "pivot", "answer": [1, 17, 16]}
+{"id": "S20261231-00045", "task": "hierarchy", "answer": [10, 14, 5]}
+{"id": "S20261231-00046", "task": "views", "answer": [-7, 3]}
+{"id": "S20261231-00047", "task": "contact", "answer": [-4, -8, 8]}
+{"id": "S20261231-00048", "task": "views", "answer": [-7, 18]}
+{"id": "S20261231-00049", "task": "occlusion", "answer": 2}
+{"id": "S20261231-00050", "task": "mirror", "answer": [-14, -6, -2, 10, -6]}
+{"id": "S20261231-00051", "task": "mirror", "answer": [-3, -2, 0, 20, -7]}
+{"id": "S20261231-00052", "task": "views", "answer": [14, -8]}
+{"id": "S20261231-00053", "task": "contact", "answer": [-6, -6, 11]}
+{"id": "S20261231-00054", "task": "contact", "answer": [-11, 2, 12]}
+{"id": "S20261231-00055", "task": "views", "answer": [-10, -3]}
+{"id": "S20261231-00056", "task": "ambiguity", "answer": "unknown"}
+{"id": "S20261231-00057", "task": "ambiguity", "answer": 13}
+{"id": "S20261231-00058", "task": "uv", "answer": [8, 31, 13, 41]}
+{"id": "S20261231-00059", "task": "hierarchy", "answer": [-5, 0, 10]}
+{"id": "S20261231-00060", "task": "pivot", "answer": [3, 13, 12]}
+{"id": "S20261231-00061", "task": "ambiguity", "answer": "unknown"}
+{"id": "S20261231-00062", "task": "uv", "answer": [14, 7, 26, 18]}
+{"id": "S20261231-00063", "task": "pivot", "answer": [-12, 7, -3]}
+{"id": "S20261231-00064", "task": "mirror", "answer": [-11, -9, 2, 8, -2]}
+{"id": "S20261231-00065", "task": "hierarchy", "answer": [-4, 4, -10]}
+{"id": "S20261231-00066", "task": "occlusion", "answer": 1}
+{"id": "S20261231-00067", "task": "uv", "answer": [7, 5, 10, 17]}
+{"id": "S20261231-00068", "task": "hierarchy", "answer": [-3, 6, 12]}
+{"id": "S20261231-00069", "task": "pivot", "answer": [-16, 19, -5]}
+{"id": "S20261231-00070", "task": "ambiguity", "answer": 6}
+{"id": "S20261231-00071", "task": "hierarchy", "answer": [9, 5, 6]}
+{"id": "S20261231-00072", "task": "pivot", "answer": [-8, 18, -5]}
+{"id": "S20261231-00073", "task": "hierarchy", "answer": [5, 7, 9]}
+{"id": "S20261231-00074", "task": "hierarchy", "answer": [5, -11, 0]}
+{"id": "S20261231-00075", "task": "views", "answer": [2, 3]}
+{"id": "S20261231-00076", "task": "views", "answer": [-7, -8]}
+{"id": "S20261231-00077", "task": "occlusion", "answer": 2}
+{"id": "S20261231-00078", "task": "contact", "answer": [-20, 10, 0]}
+{"id": "S20261231-00079", "task": "ambiguity", "answer": 10}
+{"id": "S20261231-00080", "task": "occlusion", "answer": 2}
+{"id": "S20261231-00081", "task": "mirror", "answer": [-16, -7, 0, 10, -6]}
+{"id": "S20261231-00082", "task": "views", "answer": [16, -13]}
+{"id": "S20261231-00083", "task": "occlusion", "answer": 0}
+{"id": "S20261231-00084", "task": "mirror", "answer": [-6, 2, 6, 17, -4]}
+{"id": "S20261231-00085", "task": "ambiguity", "answer": 5}
+{"id": "S20261231-00086", "task": "ambiguity", "answer": 8}
+{"id": "S20261231-00087", "task": "hierarchy", "answer": [10, 22, -11]}
+{"id": "S20261231-00088", "task": "contact", "answer": [-3, -5, 10]}
+{"id": "S20261231-00089", "task": "uv", "answer": [28, 20, 38, 32]}
+{"id": "S20261231-00090", "task": "views", "answer": [-7, 7]}
+{"id": "S20261231-00091", "task": "pivot", "answer": [-11, -3, 11]}
+{"id": "S20261231-00092", "task": "mirror", "answer": [-15, -6, 0, 10, -8]}
+{"id": "S20261231-00093", "task": "uv", "answer": [3, 22, 16, 33]}
+{"id": "S20261231-00094", "task": "pivot", "answer": [-4, 2, 1]}
+{"id": "S20261231-00095", "task": "ambiguity", "answer": "unknown"}
+{"id": "S20261231-00096", "task": "occlusion", "answer": 1}

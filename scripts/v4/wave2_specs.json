@@ -1,0 +1,157 @@
+[
+  {
+    "wave": "2A", "idx": 1, "slug": "frost_owlkin", "category": "creature", "texture_mode": "albedo_only",
+    "title": "寒羽枭幼体（Cobblemon 风格）",
+    "brief": "双足站立式萌系寒羽猫头鹰幼体：圆润蓬松雪白冰蓝羽躯（冷暗暖亮7阶手绘色簇，禁高尔夫球碎块）、宽大斜切圆盘颜面配镜像杏仁大眼（保护1px左上眼神光与外下眼白）、精致斜切弯喙、双侧可展折叠短翼配硬透冰羽飞羽薄片（22-35%透空）、尾羽硬透薄片、三爪利足踏地 min_y==0.0；idle呼吸偏头与振翼双循环纯旋转FK。"
+  },
+  {
+    "wave": "2A", "idx": 2, "slug": "coral_seahorse", "category": "creature", "texture_mode": "labpbr_6ch",
+    "title": "珊瑚灵马（Cobblemon 风格）",
+    "brief": "水系浮空珊瑚海马灵（卷曲长尾底部实叠踏在礁石基座使 min_y==0.0 且 OBB 连通 1.0）：优雅 S 形颈躯、精致细长管吻、镜像大眼高光、背脊与耳侧硬透粉橙珊瑚棘鳍、腹节嵌 1-2px enamel_moat 隔离的发光青蓝微光带（LabPBR 6通道粗糙度与发光严格分离）；idle 漂浮摇曳与摆鳍循环纯旋转FK。"
+  },
+  {
+    "wave": "2A", "idx": 3, "slug": "pebble_pangolin", "category": "creature", "texture_mode": "labpbr_6ch",
+    "title": "砾岩穿山甲（Cobblemon 风格）",
+    "brief": "四足重甲萌系砾岩穿山甲：流线拱背多面斜切岩鳞穹顶甲（使用 multi-axis slope() 雕塑穹顶+手绘六角鳞缝，严禁台阶蛋糕堆砌）、温暖陶土腹面、灵动尖吻与镜像大眼高光、厚实三爪掘土前肢与粗长鳞尾、鳞缝局部点缀暗壕隔离的微光琥珀矿脉；idle 嗅探与踏步摆尾循环纯旋转FK。"
+  },
+  {
+    "wave": "2A", "idx": 4, "slug": "lantern_moth", "category": "creature", "texture_mode": "albedo_only",
+    "title": "灯笼幻蛾（Cobblemon 风格）",
+    "brief": "悬停双翼灵蛾（下方细长苔木小枝实叠连至足爪接地 min_y==0.0）：蓬松暖褐绒毛胸腹、羽状硬透触须、大复眼高光、四片层次分明的硬透幻彩眼斑大蛾翼（set_chart/plane 精致眼斑纹，alpha严格{0,255}零渗边）、尾端暖金灯笼状发光斑块手绘表现；idle 舒缓振翼与触须微摆循环。"
+  },
+  {
+    "wave": "2A", "idx": 5, "slug": "dewdrop_axolotl", "category": "creature", "texture_mode": "albedo_only",
+    "title": "露珠六角恐龙（Cobblemon 风格）",
+    "brief": "四足水陆萌系六角恐龙：饱满粉白与薄荷蓝冷暖过渡流线身躯、宽阔微笑短吻与镜像水灵大眼（1px眼神光）、头部左右各三片硬透绯红羽鳃薄片、背尾贯通硬透透明感鳍膜、四只三趾小脚稳固接地；idle 摆鳃与长尾 S 形轻摇纯旋转FK。"
+  },
+  {
+    "wave": "2A", "idx": 6, "slug": "thunder_lynx", "category": "creature", "texture_mode": "labpbr_6ch",
+    "title": "雷纹山猫（Cobblemon 风格）",
+    "brief": "流线矫健四足山猫：修长躯干与收束腰线、标志性竖直大耳配硬透黑色耳尖毛簇、利落颊毛与镜像琥珀大眼、肩侧与尾环镶嵌黄铜导电扣配 1-2px enamel_moat 隔离的电蓝发光雷纹（LabPBR 6通道金属与非金属毛皮质感鲜明对比）、三趾猫爪踏地；idle 伏低警觉与摇尾循环。"
+  },
+  {
+    "wave": "2A", "idx": 7, "slug": "spore_capybara", "category": "creature", "texture_mode": "albedo_only",
+    "title": "菌伞水豚（Cobblemon 风格）",
+    "brief": "圆团呆萌四足水豚：厚实敦实块面雕塑身躯（块面克制不碎裂）、憨厚方润吻部与半眯温柔大眼、头顶与背脊生长一主二副斜切多面暖红白斑菌伞及硬透青苔嫩叶、短粗四足稳立；idle 慢悠点头呼吸与菌伞轻颤循环。"
+  },
+  {
+    "wave": "2A", "idx": 8, "slug": "starlight_stag", "category": "creature", "texture_mode": "labpbr_6ch",
+    "title": "星角幼鹿（Cobblemon 风格）",
+    "brief": "修长优雅四足灵鹿：挺拔肩颈与纤细四蹄、精致斜切尖吻与镜像星眸大眼、头顶对称分叉晶化鹿角（蓝白发光星晶核心配 1px 暗壕与冷银角基，LabPBR 6通道）、背披星斑手绘绒毛与轻盈短尾；idle 昂首警觉与摇耳踏蹄循环。"
+  },
+  {
+    "wave": "2B", "idx": 9, "slug": "sand_jerboa", "category": "creature", "texture_mode": "albedo_only",
+    "title": "沙丘跳鼠（Cobblemon 风格）",
+    "brief": "反曲双足长尾跳鼠：紧凑圆润沙金毛团身躯、标志性超大对称硬透薄片招风耳、灵动尖鼻与大圆眼高光、前缩迷你小前爪、强壮反曲折膝后腿与三趾长足踏地、比身长两倍的弧形长尾配硬透蓬松白尖尾簇；idle 抖耳与原地蓄力微跳循环。"
+  },
+  {
+    "wave": "2B", "idx": 10, "slug": "obsidian_sentinel", "category": "mob", "texture_mode": "labpbr_6ch",
+    "title": "黑曜石守卫者（MC Dungeons 精英怪）",
+    "brief": "厚重黑曜石与锻铁双足精英守卫：宽大倒三角多面斜切黑曜肩胸甲、胸口真凹陷熔岩符文核心（古北欧符文 set_chart + 1-2px enamel_moat 暗壕防金属渗光）、窄缝发光独目头盔、不对称巨石重拳与圆盾左臂、粗壮双腿接地；idle 蓄力呼吸与重锤警戒循环。"
+  },
+  {
+    "wave": "2B", "idx": 11, "slug": "bog_necromancer", "category": "mob", "texture_mode": "albedo_only",
+    "title": "沼泽死灵法师（MC Dungeons Boss）",
+    "brief": "高挑阴郁沼泽死灵法师：深绿灰褐层叠尖顶兜帽与硬透撕裂破损长袍下摆（25%+ 边缘剪影透空）、兜帽深阴影内发光幽绿双眼与骸骨胸饰、右手握持扭曲沼木骷髅灯笼法杖、腰悬卷轴与药囊；idle 阴森摇晃与举杖吟唱纯旋转FK。"
+  },
+  {
+    "wave": "2B", "idx": 12, "slug": "clockwork_beetle_juggernaut", "category": "mob", "texture_mode": "labpbr_6ch",
+    "title": "发条甲虫巨兽（MC Dungeons 机械精英）",
+    "brief": "重型黄铜与油黑锻铁机械甲虫巨兽：多面斜切穹顶黄铜铆钉背甲（非台阶块）、背部外露咬合齿轮与暗壕隔离的蓝晶锅炉核心、前端巨大 Y 形破城冲角、六只实叠嵌合机械液压步足稳立接地；idle 齿轮转动与冲角蓄力步态循环。"
+  },
+  {
+    "wave": "2B", "idx": 13, "slug": "crypt_wraith_knight", "category": "mob", "texture_mode": "labpbr_6ch",
+    "title": "地穴幽魂骑士（MC Dungeons 精英怪）",
+    "brief": "修长暗钢半身甲幽魂骑士（下摆幽蓝魂尾柱实叠接地 min_y==0.0）：斜切裂口暗钢头盔与高领护肩、胸甲暗壕隔离的发光魂火裂纹、背部硬透破损幽魂披风、双手持魂火宽刃长剑；idle 幽浮摇曳与挥剑警戒循环。"
+  },
+  {
+    "wave": "2B", "idx": 14, "slug": "fungal_brute", "category": "mob", "texture_mode": "albedo_only",
+    "title": "毒菌巨魔（MC Dungeons 怪物）",
+    "brief": "不对称魁梧毒菌巨魔：弓背厚重泥褐躯干、右肩与右臂极度粗壮并覆盖层叠暖红紫斑毒伞菌与硬透菌丝、左臂较细配木刺护腕、凶猛獠牙宽下颚与怒眉；idle 重呼吸与巨臂砸地蓄力循环。"
+  },
+  {
+    "wave": "2B", "idx": 15, "slug": "cinder_hound_alpha", "category": "mob", "texture_mode": "labpbr_6ch",
+    "title": "余烬猎犬头领（MC Dungeons 四足怪）",
+    "brief": "威猛四足炭铁猎犬首领：强壮前胸与收紧腰腹、斜切锐利狼吻配獠牙与深陷灼红双目、背脊四枚斜切余烬炭晶背刺（1-2px 暗壕隔离金属背甲）、四只三爪铁甲狼足踏地；idle 低吼蓄扑与甩尾循环。"
+  },
+  {
+    "wave": "2B", "idx": 16, "slug": "crystal_mimic_boss", "category": "mob", "texture_mode": "labpbr_6ch",
+    "title": "晶簇宝箱怪 Boss（MC Dungeons Boss）",
+    "brief": "巨型黑铁鎏金地牢宝箱拟态 Boss：厚橡木与锻铁包角箱体、60° 铰链张开的弧顶箱盖、内部真实深凹口腔排列斜切紫晶利齿与暗壕隔离的发光紫晶舌核、四周四只粗短铁爪足撑地；idle 诡异颤动与大口开合啃咬循环。"
+  },
+  {
+    "wave": "2C", "idx": 17, "slug": "paladin_sunplate_armor", "category": "armor", "texture_mode": "labpbr_6ch",
+    "title": "圣阳板甲套装（32 BB 穿戴护甲）",
+    "brief": "32 BB 标准人形穿戴护甲展示架形态（落地靴底 min_y==0.0，留足肩肘髋活动净空）：高冠斜切面甲圣骑头盔、双层重叠精钢与 Antique Gold 浮雕肩甲、胸甲正面金阳纹章 set_chart 与暗壕隔离微光心印、厚革金扣腰带、分层护腿与铁靴；idle 挺拔呼吸与肩臂微展循环。"
+  },
+  {
+    "wave": "2C", "idx": 18, "slug": "shadow_rogue_cloak_armor", "category": "armor", "texture_mode": "albedo_only",
+    "title": "暗影刺客披风套（32 BB 穿戴护甲）",
+    "brief": "32 BB 人形轻甲套：深靛多层斜切刺客风帽与半面蒙巾、修身深褐鞣革胸护与交叉匕首挂带、单侧轻甲护肩、背部硬透破损撕裂感暗影短披风（alpha严格{0,255}）、轻便皮护腕与绑腿快靴；idle 潜行微蹲与披风摆动循环。"
+  },
+  {
+    "wave": "2C", "idx": 19, "slug": "frostbite_shaman_armor", "category": "armor", "texture_mode": "albedo_only",
+    "title": "寒霜萨满毛领套（32 BB 穿戴护甲）",
+    "brief": "32 BB 人形寒原萨满装：雕刻兽骨双角萨满面具头饰、厚重雪白狼毛斜切大肩领、冰蓝绣纹毛皮长衫与部落图腾 set_chart 胸饰、硬透毛边垂坠披巾、骨饰护腕与厚底雪靴；idle 萨满韵律微晃与披巾轻摆循环。"
+  },
+  {
+    "wave": "2C", "idx": 20, "slug": "runesmith_forge_armor", "category": "armor", "texture_mode": "labpbr_6ch",
+    "title": "符文铁匠重工套（32 BB 穿戴护甲）",
+    "brief": "32 BB 人形矮人风格锻匠重装：可翻折铆钉铁面护目盔、不对称厚锻铁左重肩甲、重革隔热长围裙配暗壕隔离的灼红锻炉符文腰扣（LabPBR 6通道皮革与锻铁高反差）、厚铁护手与包钢重靴；idle 沉稳蓄力与抬臂循环。"
+  },
+  {
+    "wave": "2C", "idx": 21, "slug": "astral_mage_robe_armor", "category": "armor", "texture_mode": "labpbr_6ch",
+    "title": "星辉法师长袍套（32 BB 穿戴护甲）",
+    "brief": "32 BB 人形星辉大法师袍：宽檐斜切星纹尖顶法帽、双肩黄铜星盘环饰、深蓝天鹅绒配古金绣纹分层法袍与硬透垂坠袖摆、胸口暗壕隔离的发光蓝星徽记、束带法靴；idle 飘逸施法呼吸与袖摆轻晃循环。"
+  },
+  {
+    "wave": "2C", "idx": 22, "slug": "sunforged_tower_shield", "category": "weapon", "texture_mode": "labpbr_6ch",
+    "title": "烈阳塔盾（MC Dungeons 盾牌）",
+    "brief": "威严立式多层斜切烈阳塔盾（底部盾尖/底座稳固接地 min_y==0.0）：锻铁主盾体、外圈斜切 Antique Gold 包边（跨轴内缩 0.08 BB 零 Z-fighting）、盾面中心精致古北欧太阳纹章 set_chart 配 1-2px enamel_moat 发光琥珀裂纹、背面完整实木支架与 leather_wrap 双皮握带；idle 微晃展示循环。"
+  },
+  {
+    "wave": "2C", "idx": 23, "slug": "thornwood_greatbow", "category": "weapon", "texture_mode": "albedo_only",
+    "title": "棘木重弓（MC Dungeons 武器）",
+    "brief": "精致立式反曲棘木重弓（下弓梢接地 min_y==0.0）：多段斜切优雅反曲古木弓臂、中央 leather_wrap 皮革握把与黄铜箭台、弓臂缠绕硬透带刺绿叶藤蔓薄片、张紧弓弦搭着一支羽尾箭矢；idle 拉弦蓄力微弯与藤叶轻颤循环。"
+  },
+  {
+    "wave": "2C", "idx": 24, "slug": "arcane_hourglass_staff", "category": "weapon", "texture_mode": "labpbr_6ch",
+    "title": "奥术沙漏法杖（MC Dungeons 法器）",
+    "brief": "华丽立式奥术沙漏长法杖（杖底接地 min_y==0.0）：顶部镂空四柱黄铜沙漏框架（真实穿透负空间 >= 2.0 BB）、框架内上下斜切锥形发光青蓝时沙核心（1-2px enamel_moat 暗壕隔离金属框）、雕花木铁节段长杆配 leather_wrap 握套与尾锥；idle 沙核自转与杖顶微晃循环。"
+  },
+  {
+    "wave": "2D", "idx": 25, "slug": "twin_obsidian_daggers", "category": "weapon", "texture_mode": "labpbr_6ch",
+    "title": "黑曜双匕首与刀架（MC Dungeons 武器）",
+    "brief": "成对交叉立于精致橡木铜饰双槽刀座上的黑曜锯齿双匕首（底座 min_y==0.0）：极锐利真薄刃（0.35-0.55 BB 非砖块）配背齿与暗壕隔离的紫焰符文细槽、斜切黄铜护手与 leather_wrap 缠柄；idle 刀身微颤与共鸣循环。"
+  },
+  {
+    "wave": "2D", "idx": 26, "slug": "stormcaller_warhammer", "category": "weapon", "texture_mode": "labpbr_6ch",
+    "title": "唤雷战锤（MC Dungeons 武器）",
+    "brief": "震撼八角斜切双面唤雷战锤（锤柄尾端落地 min_y==0.0）：油黑锻铁主体与多面跨轴内缩倒角（0 Z-fighting）、锤头正面与侧面精致 Elder Futhark 雷霆符文 set_chart（1-2px enamel_moat 暗壕隔离发光电蓝核心）、黄铜加固喉箍与 leather_wrap 防滑长柄；idle 蓄雷微震循环。"
+  },
+  {
+    "wave": "2D", "idx": 27, "slug": "alchemist_brewing_bench", "category": "prop", "texture_mode": "labpbr_6ch",
+    "title": "炼金调配台（地牢交互家具）",
+    "brief": "丰富叙事近景英雄道具（min_y==0.0）：厚重橡木铁角斜撑工作台、左侧炭火小铜炉架着黄铜蒸馏釜与弯折导管、右侧木架错落陈列 3 只红蓝翠绿发光药水晶瓶（暗壕隔离金属瓶箍）与翻开手绘配方书 set_chart；idle 蒸馏釜微震与火炭呼吸循环。"
+  },
+  {
+    "wave": "2D", "idx": 28, "slug": "runic_waystone_obelisk", "category": "landmark", "texture_mode": "labpbr_6ch",
+    "title": "符文传送方尖碑（地下城建筑地标）",
+    "brief": "宏伟块面雕塑地下城地标（min_y==0.0）：三阶八角错台青灰岩基座（苔痕点缀）、主碑身四面内凹锻铁夹肋与清晰 Elder Futhark 古符文 set_chart 发光阵（1-2px 暗壕）、顶部通过内凹能量晶柱实叠连通的旋转黄铜符文环与尖顶晶簇；idle 顶环缓转与符文脉动循环。"
+  },
+  {
+    "wave": "2D", "idx": 29, "slug": "dungeon_portcullis_arch", "category": "landmark", "texture_mode": "albedo_only",
+    "title": "地牢铁栅拱门（地下城建筑构件）",
+    "brief": "可通行大负空间地牢石拱门（宽 24 BB、中空门洞真实穿透，min_y==0.0）：双侧粗壮切石门柱与多层斜切拱心石拱券、半升起的锻铁十字尖刺铁栅门、侧置木铁绞盘、双侧壁挂燃烧火盆（硬透火舌）；idle 铁栅微震与火舌摇曳循环。"
+  },
+  {
+    "wave": "2D", "idx": 30, "slug": "enchanted_lectern_orrery", "category": "prop", "texture_mode": "labpbr_6ch",
+    "title": "附魔星象讲台（地牢交互家具）",
+    "brief": "雕花深橡木与黄铜附魔讲台（min_y==0.0）：稳固阶梯底座与中空雕花支柱、倾斜讲台面摊开精致手绘魔法阵古籍 set_chart、上方经黄铜弧臂连通三层同心旋转黄铜星环与中心发光金蓝星核（1-2px 暗壕）；idle 星环 360° 模闭环平稳旋转。"
+  },
+  {
+    "wave": "2D", "idx": 31, "slug": "tavern_hearth_cauldron", "category": "prop", "texture_mode": "albedo_only",
+    "title": "地牢营地壁炉大锅（地牢交互家具）",
+    "brief": "温暖生活感营地交互道具（min_y==0.0）：半圆形矮切石砌灶围与交叉木柴炭火堆（手绘暖橙火炭+硬透跳动火舌）、双侧锻铁三脚架与横杆铁链悬吊圆肚黑铁大锅（锅内真实凹陷盛着冒热泡的手绘浓汤与斜插木汤勺）、旁置小木凳与香料罐；idle 吊锅轻晃与火舌跃动循环。"
+  }
+]

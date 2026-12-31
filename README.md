@@ -1,111 +1,83 @@
 # Wildsbound MC-3D Dataset & Training Suite (`Muse-Glimmer-1.5-30B-Coder393`)
 
-独立于 `Wildsbound` 与 `RayFlock` 仓库的 **MC Dungeons × Cobblemon × Wildsbound** 多模态 3D 建模数据集构建管线与 **Google Colab `RTX PRO 6000 Blackwell (96GB)`** 高容量两阶段微调工具包。
+独立于 `Wildsbound` 与 `RayFlock` 仓库的 **MC Dungeons × Cobblemon × Blockbench (`box_uv: false`) × Wildsbound** 多模态 3D 建模数据集构建管线与 **RTX PRO 6000 Blackwell (96GB)** 三阶段微调套件（当前发布版本：**v4.1**）。
 
 - **GitHub 仓库**：`git@github.com:BaiTian6641/wildsbound-mc3d-dataset.git`
-- **训练底座**：`nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink`（`BF16/` 子目录，30B 全激活 Dense + 50 层视觉塔）
-- **部署目标**：局域网 `Basalt v0.12.0` 服务通过 `--adapter <dir>,name=wildsbound-mc3d` 挂接 LoRA，或导出合并后 BF16 重编 `.basalt` 权重
-- **风格与材质宪章**：严格遵守 [docs/ART_STYLE_AND_DEAI_CONTRACT.md](docs/ART_STYLE_AND_DEAI_CONTRACT.md)（同步自 Wildsbound `RFC-0016`、`DEAI_TEXTURE_GUIDE.md`、`NATURAL_BLOCKS_DEAI_PIXEL_ART_AND_CATEGORY_BIBLE.md` 与 `deai_mc_tex.py`）
-- **小模型提示词与工艺库手册**：实证 A/B 对战结论、通用提示词包与 `Muse-Glimmer-1.5` 对齐指南见 [docs/SMALL_MODEL_PROMPT_PLAYBOOK.md](docs/SMALL_MODEL_PROMPT_PLAYBOOK.md)
+- **私有 Hugging Face 数据集**：`TassP0lar/wildsbound-mc3d-dataset-v4.1`
+- **训练底座**：`nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink`（`BF16/` 子目录，30B Dense + 50 层视觉塔）
+- **云端训练交接手册**：[docs/V4_1_CLOUD_TRAINING_HANDOFF.md](docs/V4_1_CLOUD_TRAINING_HANDOFF.md)
+- **风格与材质宪章**：[docs/ART_STYLE_AND_DEAI_CONTRACT.md](docs/ART_STYLE_AND_DEAI_CONTRACT.md) · [docs/MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md](docs/MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md)
+- **多阶段资产制作规范**：[AGENTS.md](AGENTS.md)（强制 `W1/W2 灰模 -> 外部多模态审查 -> T1/T2 去 AI 手绘 -> 审查 -> A1 24fps 纯旋转 FK`，禁止一步直出）
 
 ---
 
-## 1. 仓库结构
+## 1. v4.1 数据集核心指标（6 门离线验证 100% PASS）
+
+- **SFT（原生 `reasoning_content`，`0` `<think>`，最大估算 `17,491` tokens）**：
+  - `train_sft.jsonl`: **831** 条 | `val_sft.jsonl`: **81** 条（`91.36%` 3D 建模/视觉审校/MCP/硬骨头/空间几何，`8.64%` `track_h_v2`）
+  - 清洗剔除 `118` 条低质旧记录（`50` 条缺失父骨的 `track_e_v4_mcp_mt`、`57` 条含均值填充/未定义函数/占位注释的 `track_d_v2`、`10` 条静态或凸眼 `rig_blockout`、`1` 条重复 `ember_kitsune`）
+  - 全量重算并在 `mc3d_craft` `v3.6.0` 下实测执行通过 `50/50` 硬骨头工程题（枢轴 SAT、UV 密度、`plane()` 镂空、贴面/深凹眼、循环 FK、防 Z-fighting）
+  - 新增 `3` 件独立高分多阶段 `W1/W2` 轨迹（`frostpaw_fox`、`mossback_stagling`、`coral_pangolin` Route A 验证集留出；均通过独立多模态 `9.3/10` 审校与真实 Blockbench 5.2.4 `validate_model` 零告警）、`1` 件 `9.5/10` 武器标杆 `dread_halberd`、`2` 条真图 2 轮 Blockbench MCP 返修链（`0` 缺失父骨）、`14` 条零谄媚多模态视觉审校与 `5` 条多轮视觉诊断到几何修复轨迹
+  - 全部缺陷一步直出生物/盔甲/神龛贴图均已隔离出正向 SFT，转化为反面视觉审校与对比 DPO
+- **去偏置混合多模态 + 硬骨头 DPO（`0` 长度捷径，`0` `_ihash` 单词捷径，`0` 跨集共享图）**：
+  - `train_dpo.jsonl`: **149** 组（`longer_response_wins = 49.66%`） | `val_dpo.jsonl`: **21** 组（`longer_response_wins = 52.38%`）
+  - 包含 `24` 组全新中性渲染防作弊对比视觉 DPO（14 张同机位同灰底同标题 `"3D Model Evaluation View"` 中性渲染板，A/B 严格 `6:6` 随机平衡，Pair 03/04 100% 洁净室去 IP 化），涵盖 4 组同题双轨（`GPT-6.3-Astra` vs `Gemini Neon / Carbon`）执行落差对照与单图反谄媚审查
+- **RLVR v5.2 提示词与冻结盲考**：
+  - `data/rlvr_prompts_v4_1.jsonl`: **423** 条（`176/176` Route B 实测验证通过，`8/8` 空间哨兵）
+  - `data/blind_exam_10.jsonl`: **10** 题单资产盲考 | `data/blind_spatial_exam.jsonl`: **96** 题独立 3D 空间推理盲考
+- **归档校验包**：
+  - `wildsbound_mc3d_colab_pack_v4_1.tar.gz`：`558.71 MB`（`872` 文件，`838` 张精确引用 PNG，`0` 孤图、`0` `.DS_Store`、`0` 密钥/用户名泄漏）
+  - SHA-256：`649b83fba46d1522dc56d9dd1fbd74b55d55ebd58a143f1cb43d80509889b71c`
+
+---
+
+## 2. 仓库结构
 
 ```text
 wildsbound-mc3d-dataset/
+├── AGENTS.md                                   # 强制多阶段 W1/W2 -> 审查 -> T1/T2 -> 审查 -> A1 管线规范
 ├── README.md
 ├── docs/
-│   ├── ART_STYLE_AND_DEAI_CONTRACT.md      # RFC-0016 + 去 AI 材质七大红线 + 审校子代理必查闸
-│   ├── MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md # JAPPA×Saint11×Slynyrd×LabPBR 像素手绘教程与五大反防御陷阱
-│   ├── battle_v4_plan_then_code.md         # 冻结版「先交 PLAN.md 施工图再写码」通用提示词模板
-│   └── SMALL_MODEL_PROMPT_PLAYBOOK.md      # Kimi/DeepSeek/Neon/MiniMax 实证对战、提示词包与小模型对齐指南
+│   ├── V4_1_CLOUD_TRAINING_HANDOFF.md          # v4.1 交付清单、6 门校验结果、云端启动与 v4.2 续跑会话索引
+│   ├── ART_STYLE_AND_DEAI_CONTRACT.md          # RFC-0016 + 去 AI 材质红线 + 审校闸
+│   ├── MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md    # 像素手绘、Cobblemon/Dungeons 眼部工艺与反防御陷阱教程
+│   ├── SCENE_LOOKDEV_KINEMATICS_AND_TRACK_G_32B_PLAYBOOK.md
+│   └── SMALL_MODEL_PROMPT_PLAYBOOK.md
+├── tools/mc_toolkit/                           # MC 空间数学工具包 (mc_spatial.py 等)
 ├── scripts/
-│   ├── dump_antigravity_neon.py        # Track A: 本地 Gemini Neon 视觉审校全量提取
-│   ├── dump_codex_rollouts.py          # Track B 原始提取
-│   ├── unwrap_track_b.py               # Track B 清洗器（100% 剥离 eval(load(...)) JS 壳）
-│   ├── extract_wildsbound_golden.py    # Track C: Wildsbound 封版黄金脚本与审校提取
-│   ├── generate_synthetic_defects.py   # Track D v2: 12 类工程+MC 审美故障多模态对照
-│   ├── dump_blockbench_mcp.py          # Track E: Blockbench MCP 交互式工具调用轨迹
-│   ├── build_track_f_pilot.py          # Track F: 原创 MC Dungeons × Cobblemon 资产打包
-│   ├── capture_opus_swarm_logs.py      # Swarm 多智能体完整轨迹快照（写入 gitignored raw_dumps）
-│   ├── build_rlvr_prompts.py           # 60 条双模式 RLVR 任务 + 10 题冻结盲考卷
-│   ├── validate_and_pack.py            # 泄漏/版权/eval(load 零容忍校验与切分打包
-│   └── scrubber.py                     # 路径/IP/密钥脱敏与版权图过滤
+│   └── v4_1/
+│       ├── build_rlvr_prompts_v4_1.py          # 423 条 RLVR v5.2 提示词生成器
+│       ├── build_final_v4_1.py                 # v4.1 确定性清洗、蒸馏、去偏置 DPO 与严格打包器
+│       └── verify_v4_1_all_gates.py            # 独立解包 6 门离线验证器
 ├── pilot_assets/
-│   ├── deai_mc_tex.py                  # Wildsbound 去 AI 7 阶像素笔刷与 6 通道审计引擎
-│   ├── mc3d_craft.py                   # Apache-2.0 洁净室 MC3D 雕塑/世界空间光影/6 通道 LabPBR 工艺库 (v2.2)
-│   ├── audit_pilot_deai.py             # v4 门禁：3D 共面 Z-fighting/15 轴 SAT OBB/AST 反防御/反渐变/PBR 分离
-│   ├── render_mc3d_board.py            # RayFlock 4 节点 Cycles 六视角 + 骨骼姿态渲染板工具
-│   ├── ember_kitsune/                  # Pilot #1: Cobblemon 原创生物（512 Albedo-Only）
-│   ├── moss_rune_golem/                # Pilot #2: MC Dungeons 精英怪（512 LabPBR 6ch）
-│   ├── warden_ranger_armor/            # Pilot #3: 32 BB 穿戴护甲（512 Albedo-Only）
-│   ├── soulfire_runeblade/             # Pilot #4: 经典重武器（512 LabPBR 6ch）
-│   └── gilded_dungeon_chest/           # Pilot #5: 交互地牢宝箱（512 Albedo-Only + 开盖验证）
+│   ├── mc3d_craft.py                           # Apache-2.0 洁净室 MC3D 雕塑与 LabPBR 工艺引擎 (v3.6.0)
+│   └── render_mc3d_board.py                    # 6/6 外向 CCW 法线多视角 Cycles 渲染板工具
 ├── colab/
-│   ├── train_stage1_sft_pro6000.py     # Stage 1: RTX PRO 6000 96GB 高容量 SFT（r=64 + 可训投影层）
-│   ├── train_stage2_grpo_pro6000.py    # Stage 2: 双模式在线 GRPO（disable_adapter 零额外显存 KL）
-│   ├── rlvr_reward.py                  # v4 隔离沙箱双模式评分器（3D 共面/SAT OBB/AST 反偷懒/PBR 与 mc3d_craft）
-│   └── verifiers/                      # Wildsbound 编译器、审计器、deai_mc_tex 与 mc3d_craft 副本
-└── data/                               # 仅追踪轻量报告/考卷；重型图像与 jsonl 由 .gitignore 隔离
-    ├── rlvr_prompts.jsonl              # 60 条原创 RLVR 任务（30 albedo_only + 30 labpbr_6ch）
-    ├── blind_exam_10.jsonl             # 10 题冻结盲考卷（严禁进入训练集）
-    └── dataset_report.json             # 校验统计与零泄漏凭证
+│   ├── run_aws_g7e_spot.sh                     # AWS g7e.2xlarge/4xlarge Spot (RTX PRO 6000 96GB) 一键训练脚本
+│   ├── Wildsbound_MC3D_v4_1_Pro6000_Train.ipynb # Colab G4 笔记本
+│   ├── train_stage1_sft_pro6000.py             # Stage 1: BF16 LoRA (r=64 + Vision Top-6 r=16 + Projector, 20K ctx)
+│   ├── train_stage1_5_dpo_pro6000.py           # Stage 1.5: 混合多模态+硬骨头 RPO-DPO (零额外显存精确参考缓存)
+│   ├── train_stage2_grpo_pro6000.py            # Stage 2: RLVR v5.2 在线 GRPO
+│   ├── eval_suite_pro6000.py                   # Stage 3: 三轴冻结盲考验收套件
+│   ├── rlvr_reward.py                          # v5.2 反 Goodhart 评分器
+│   └── verifiers/mc3d_craft.py                 # v3.6.0 字节一致镜像
+└── data/                                       # 仅跟踪轻量报告、清单与考卷；重型图像/JSONL/tar.gz 由 .gitignore 隔离
+    ├── dataset_manifest_v4_1.json
+    ├── dataset_report_v4_1.json
+    ├── rlvr_prompts_v4_1.jsonl
+    ├── blind_exam_10.jsonl
+    └── blind_spatial_exam.jsonl
 ```
 
 ---
 
-## 2. 六轨数据架构（双执行轨 × 双贴图模式）
+## 3. 一键云端训练（AWS `g7e` Spot / Colab G4）
 
-- **执行接口双轨**：主力为单文件 Python `.bbmodel` + 贴图脚本与最小 diff（100% 清除 Codex `eval(load(...))` JS 壳），同时在 `colab/rlvr_reward.py` 与 `pilot_assets/` 中原生支持 Apache-2.0 洁净室工艺库 `mc3d_craft.py`（Route B 实证首轮通过率 100%，详见 [docs/SMALL_MODEL_PROMPT_PLAYBOOK.md](docs/SMALL_MODEL_PROMPT_PLAYBOOK.md)），并叠加 ~15% Blockbench MCP 交互式工具调用轨迹（Track E）。
-- **贴图双模式与反作弊门禁**：同步覆盖 MC Dungeons / Cobblemon 原版单张手绘 `albedo_only`（`512×512` 7 阶色相偏移 + 模型空间连续宏观光影 + 二值硬透明薄片）与 `labpbr_6ch`（全 6 通道 0 棋盘 0 孤点、`height ∈ [118, 136]`、`normal_min_z >= 242`、`sRGB` 块校验、金属度分离、1px 非金属黑釉凹槽隔离发光，以及反 1D 横条与反量化 2D 线性渐变门禁）。
-- **安全与版权门禁**：自动拦截外部参考目录与对比板，脱敏用户名/路径/IP/密钥，`validate_and_pack.py` 检出任意 1 条密钥泄漏或 `eval(load(` 残壳即中止。
-- **v5 5/5 Pilot 英雄标杆封版（Track F，20/20 全过）**：全部 5 件原创标杆资产已通过独立双视觉总监审校与升级后确定性门禁零回退验证（零 `sin/cos` 贴图波纹、零 `random` 散点、手绘色号矩阵 `PAINT` + 复合斜面 `slope()` 雕塑，**均分 `9.58 / 10`**）：
-  - `ember_kitsune`（`albedo_only`）：**`9.6 / 10 PASS`**
-  - `moss_rune_golem`（`labpbr_6ch`）：**`9.6 / 10 PASS`**
-  - `warden_ranger_armor`（`albedo_only`）：**`9.5 / 10 PASS`**
-  - `soulfire_runeblade`（`labpbr_6ch`）：**`9.6 / 10 PASS`**
-  - `gilded_dungeon_chest`（`albedo_only`）：**`9.6 / 10 PASS`**
-- **当前打包总量（`data/dataset_report.json`）**：**`818` 条纯净样本**（`751` train / `67` val，`706` 多模态 / `112` 纯文本，覆盖 `75` 件资产、`1,252` 张去重 PNG，最大估算长度 `14,847` tokens，**`0` 拒收 / `0` 泄漏**）。
+详细参数与验收步骤见 [docs/V4_1_CLOUD_TRAINING_HANDOFF.md](docs/V4_1_CLOUD_TRAINING_HANDOFF.md)：
 
----
-
-## 3. Google Colab `RTX PRO 6000 Blackwell (96GB)` 训练流程
-
-本地已备齐 `HF_TOKEN` 环境变量与 Colab CLI，可直接将打包后的 `wildsbound_mc3d_colab_pack.tar.gz` 同步至 Colab 或 Hugging Face 私有数据集后执行：
-
-### Step 1：拉取训练脚本并安装依赖
 ```bash
-!git clone git@github.com:BaiTian6641/wildsbound-mc3d-dataset.git /content/repo
-!pip install -U torch transformers peft accelerate safetensors pillow numpy huggingface_hub hf_transfer
+export HF_TOKEN="hf_..."
+git clone git@github.com:BaiTian6641/wildsbound-mc3d-dataset.git ~/wildsbound-mc3d-dataset
+cd ~/wildsbound-mc3d-dataset/colab
+bash run_aws_g7e_spot.sh v4_1
 ```
-
-### Step 2：Stage 1 — 高容量 BF16 LoRA + 可训练多模态投影层 SFT
-```bash
-!python3 /content/repo/colab/train_stage1_sft_pro6000.py \
-  --data-dir /content/work/wildsbound_mc3d/data \
-  --output-dir /content/outputs/wildsbound-mc3d-sft-lora \
-  --epochs 3.0 \
-  --lr 3e-5 \
-  --lora-r 64 \
-  --lora-alpha 128 \
-  --grad-accum 16 \
-  --max-seq-len 16384
-```
-> 96 GB 显存下默认开启可训练 Multimodal Projector（`--train-projector`，关闭可传 `--no-train-projector`），如需导出合并后的完整 BF16 权重用于后续重编 `.basalt` 可追加 `--save-merged-bf16`。
-
-### Step 3：Stage 2 — 双模式在线 RLVR / GRPO
-```bash
-!python3 /content/repo/colab/train_stage2_grpo_pro6000.py \
-  --prompts-jsonl /content/repo/data/rlvr_prompts.jsonl \
-  --sft-adapter /content/outputs/wildsbound-mc3d-sft-lora/final_adapter \
-  --output-dir /content/outputs/wildsbound-mc3d-lora \
-  --steps 100 \
-  --group-size 4 \
-  --lr 5e-6 \
-  --beta-kl 0.008
-```
-
-### Step 4：盲考验收与回传部署
-1. 使用冻结的 `data/blind_exam_10.jsonl` 对比微调前后一次通过率、去 AI 6 通道审计通过率与 RayFlock Cycles 多视角审校均分。
-2. 将最终适配器回传至局域网推理节点，在 `Basalt v0.12.0` 启动命令中追加 `--adapter <adapter_dir>,name=wildsbound-mc3d` 即可热挂调用。

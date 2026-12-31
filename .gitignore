@@ -1,8 +1,18 @@
 # Heavy datasets, images, renders, archives, and model checkpoints (upload to HF / Colab, not GitHub)
 data/images/
 data/raw_dumps/
+data/v2_work/
+data/v2_cot/
+data/v3_unified/
+data/v4_work/
+data/v4_final/
+data/v4_1_work/
+data/v4_1_final/
+wave2_assets/
 data/train_sft.jsonl
 data/val_sft.jsonl
+data/train_dpo.jsonl
+data/val_dpo.jsonl
 *.tar.gz
 *.zip
 *.blend
