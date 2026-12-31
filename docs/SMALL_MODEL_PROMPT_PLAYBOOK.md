@@ -1,6 +1,6 @@
 # Small-Model MC3D Prompt & Craft-Library Playbook
 
-Empirical findings, reusable universal prompt templates, and Stage-1 SFT / Stage-2 GRPO alignment specifications derived from a controlled multi-round A/B prompt and harness battle on `opencode-go/kimi-k3.2-flash` (`--thinking high`), blind-scored on 6-view dual RayFlock Cycles renders (64 spp, `Shade Flat + Closest`) by independent read-only vision critics (`Gemini Carbon High` for `labpbr_6ch`; `Gemini Neon XHigh` for `albedo_only`).
+Empirical findings, reusable universal prompt templates, and Stage-1 SFT / Stage-2 GRPO alignment specifications derived from controlled multi-round A/B prompt and harness battles across **`opencode-go/kimi-k3.2-flash`**, **`opencode-go/deepseek-v4.1-flash` (`1214`)**, and **`opencode-go/minimax-m4`**, blind-scored on 6-view dual RayFlock Cycles renders (64 spp, `Shade Flat + Closest`) by independent read-only vision critics (`Gemini Carbon High` for `labpbr_6ch`; `Gemini Neon XHigh` for `albedo_only`).
 
 ---
 
@@ -36,6 +36,26 @@ Every match received only a 5–6 line asset brief and a universal playbook. Eve
 | **Blind #2** `mossback_terrapin` | Frozen Route B (`mc3d_craft` v2) | `albedo_only` | R2 | **`8.1`** | `7.7` | **`8.6`** | **`1.00`** | **PASS** | `1.6%` | N/A (`semi_alpha=0`) | 50 | `90.4%` | \$0.683 |
 
 *\*Blind #1 R2 Geometry rose `7.6 -> 7.9` and solved the black enamel CRT flood + octagonal strike-head bevels, while Material was hard-capped at `<= 7.4` by a custom `y % 4` horizontal-rung loop the model hand-wrote for the narrow leather grip strips (motivating the built-in `leather_wrap` preset added to `mc3d_craft.py` v2.1).*
+
+---
+
+## 2.2 Three-Model Head-to-Head (`DeepSeek V4.1 Flash 1214` vs `Kimi K3.2 Flash` vs `MiniMax M4`)
+
+All models battled on the exact same 5–6 line asset briefs, shared `audit_pilot_deai.py`, `mc3d_craft.py`, and fresh blind vision critics. Every DeepSeek V4.1 Flash production run was enforced in an isolated per-run `--cwd` (`clean_room_ok = true`).
+
+| Match / Asset (Mode / Critic) | `Kimi K3.2 Flash` (`--thinking high`) | `DeepSeek V4.1 Flash 1214` (`--thinking low`*) | `MiniMax M4` (`--thinking high`) | Winner & Key Takeaway |
+|---|---|---|---|---|
+| **M1** `runic_lantern` Route A (`labpbr_6ch` / Carbon) | R1 `7.2` → **R2 `8.3`** (`8.2/8.4`, \$0.338) | R1 `7.4` → **R2 `8.2`** (`8.2/8.1`, \$0.263) | *64K deadlock (720s, 0 files, \$0.420)* | Tie on Route A (`~8.2–8.3`); both beaten by Route B |
+| **M2** `runic_lantern` Route B (`labpbr_6ch` / Carbon) | R1 `8.2` → R2 `8.6` → **R3 `8.6`** (`9.0/8.2`, \$0.669) | R1 `8.3` → R2 `8.5` → **R3 `9.5 PASS`** (**`9.6/9.5`**, \$0.404) | *64K deadlock (720s, 0 files, \$0.330)* | **DeepSeek V4.1 Flash (`9.5/10 FINAL SEAL PASS`, `0.0%` linear ramps, `0.0%` mud, `0` bleed, `rStd=31.43`, 40% cheaper!)** |
+| **M3** `runic_lantern` Route B (`albedo_only` / Neon) | R1 `8.6` → R2 `8.2` → **R3 `8.9`** (**`9.2/8.7`**, \$0.495) | **R1 `8.0`** → R2 `6.6` → R3 `7.8` (`7.6/8.0`, \$0.148) | *Dropped after deadlock* | **Kimi K3.2 Flash (`8.9/10`, AI-free PASS)** — cleaner `±X` slope sign stability without PBR crutches |
+| **Blind #1** `ironbound_runehammer` (`labpbr_6ch`, 2-rnd cap) | R1 `7.5` → R2 `7.4` (`7.9/7.2`, \$0.671) | R1 `7.6` → **R2 `7.5`** (`7.4/7.6`, \$0.132) | *Dropped* | Tie on score (`7.5` vs `7.4`), **DeepSeek 5x cheaper** (`\$0.132` vs `\$0.671`); both motivated `leather_wrap` + coplanar check |
+| **Blind #2** `mossback_terrapin` (`albedo_only`, 2-rnd cap) | R1 `7.7` → **R2 `8.1`** (`7.7/**8.6**`, \$0.873) | R1 `7.1` → **R2 `8.1`** (`7.8/8.4`, \$0.213) | *Dropped* | Tie at **`8.1/10`** (Kimi slightly sharper pixel craft `8.6` vs `8.4`; **DeepSeek 4x cheaper** `\$0.213` vs `\$0.873`) |
+| **Total 12-Round Production Spend** | `\$2.85` (0 deadlocks at `high`) | **`\$1.16`** (`\$0.028–\$0.134`/rnd at `low`, up to `99.4%` cache hit) | *Aborted (`\$0.75` wasted)* | **Hybrid Duo**: DeepSeek (`low`) for `labpbr_6ch` + fast R1 drafts; Kimi (`high`) for `albedo_only` & slope-heavy polish |
+
+*\*Three critical operational rules uncovered during the three-model battle:*
+1. **Thinking Budget Guardrail**: Both `minimax-m4` and `deepseek-v4.1-flash` hit a reproducible **64,000-token per-turn reasoning deadlock** under `--thinking high` when computing 3D coordinates/Euler transforms mentally. **Always run `opencode-go/deepseek-v4.1-flash` at `--thinking low`** (`100%` completion across 11 rounds, `$0.028–$0.214`/round, up to `9.5/10 PASS`); `opencode-go/kimi-k3.2-flash` runs reliably at `--thinking high` with zero deadlocks.
+2. **Per-Run Isolated `--cwd` (Clean-Room Hygiene)**: Never point parallel small-model benchmark or Wave-2 runs at a shared parent `--cwd` containing sibling solutions — `deepseek-v4.1-flash` proactively inspected sibling folders when given shared workspace visibility. Always isolate each run in a clean-room `--cwd` containing only `prompts/` and `tools/` symlinks.
+3. **Mandatory Programmatic Coplanar & World-Bounds Self-Check**: DeepSeek's main failure mode on complex multi-axis `slope()` revisions (`Runehammer` R2, `Albedo Lantern` R2/R3) was `±X` rotation sign flips and coplanar bevel overlap. Including a 10-line Python OBB bounds + coplanar overlap assertion before rendering immediately unlocks its `9.5/10` ceiling.
 
 ---
 
