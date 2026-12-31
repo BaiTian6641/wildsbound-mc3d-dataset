@@ -59,6 +59,33 @@ All models battled on the exact same 5–6 line asset briefs, shared `audit_pilo
 
 ---
 
+## 2.3 `RLVR v4` + Plan-Then-Code Whipped Playbook v3 Showdown (`DeepSeek V4.1 Flash 1214` vs `Gemini Neon XHigh`)
+
+To close the remaining `RLVR v3` loopholes and directly test whether solo `Gemini Neon (XHigh)` outperforms whipped `DeepSeek V4.1 Flash 1214` under identical conditions, both models battled in strictly isolated per-asset clean-room directories with byte-for-byte identical inputs (`docs/battle_v4_plan_then_code.md` + `docs/MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md` + `mc3d_craft.py` v2.2 + `RLVR v4`), strictly capped at **2 rounds (`R1 + R2`)**. Every board (`12/12`) was blindly scored by a fresh read-only **`Gemini Carbon (High)`** judge visually anchored directly to sealed **`9.6–9.7/10` GPT-6.3-Astra Wildsbound renders** (zero self-scoring, zero Neon-grades-Neon bias).
+
+### `RLVR v4` & `audit_pilot_deai.py` v4 Upgrades (9-Asset Calibrated + 10/10 Adversarial Unit Tests)
+- **Exact 3D Same-Normal Coplanar Z-Fighting (`coplanar_zfight_pairs`)**: Sutherland-Hodgman 2D polygon clip (`dot >= +0.998`, `plane_sep < 0.005 BB`, `area >= 0.05 BB²`, `-0.06` penalty) — caught all `39` black-diamond pairs on old DeepSeek `ironbound_runehammer` R2 while passing 5/5 Pilot v5 + DeepSeek `9.5/10` lantern (`0` pairs).
+- **Exact 15-Axis World SAT OBB Connectivity (`obb_connected_ratio`)**: Replaced loose unrotated AABB checks.
+- **Category-Aware `multi_axis_pct` Unbinding**: `creature/mob/weapon <= 0.38` (`ortho >= 0.38`) vs `prop/armor <= 0.22` (`ortho >= 0.50`) — restored all 5/5 sealed Pilot v5 assets (`ember_kitsune`, `moss_rune_golem`, `warden_ranger_armor`, `soulfire_runeblade`, `gilded_dungeon_chest`) to **`1.0000 PASS`**.
+- **Static AST Anti-Defensive / Anti-Laziness Gate + Real FK Motion**: Penalizes `except: pass` / bare `except:`, `finalize_patch` / border-stomping loops, `% k` modulo stripe loops, Route B zero-focal-art builds, and dummy `< 1.5°` or unclosed loop animations (`-0.04` to `-0.06` each).
+- **`mc3d_craft.py` v2.2 Cutout Gutter Hygiene**: Eliminated transparent-pixel RGB bleed on `mb.plane()` cutouts (`480 -> 0` RGB leaks, `(9, 51) -> (0, 0)` gutter defects).
+
+### Head-to-Head Results (GPT-6.3-Astra `9.7/10`-Anchored Blind `Gemini Carbon High`)
+
+| Asset (Cat / Mode) | Whipped `DeepSeek V4.1 Flash 1214` (`--thinking low`) | Isolated `Gemini Neon (XHigh)` (Zero History) | Delta (`DS - Neon`) | Notes |
+| :--- | :---: | :---: | :---: | :--- |
+| **`ironbound_runehammer`** (`weapon` / `labpbr_6ch`) | R1 `7.4` → **R2 `8.2`** (`8.3 / 8.2`, `0` P0, \$0.31) | R1 `7.5` → **R2 `8.2`** (`8.1 / 8.3`, `18m`) | **Tie (`8.2` vs `8.2`)** | DeepSeek jumped **`+0.7`** vs v3 (`7.5`), fixed `39 -> 0` Z-fight & Elder Futhark |
+| **`mossback_terrapin`** (`creature` / `albedo_only`) | R1 `7.4` → **R2 `8.0`** (`7.9 / 8.0`, `0` P0, \$0.33) | R1 `6.3` → **R2 `7.8`** (`7.9 / 7.6`, `24m`) | **DeepSeek `+0.2`** | DeepSeek led R1 by `+1.1` (`7.4` vs `6.3`) & R2 Mat by `+0.4` |
+| **`cinder_iron_sentinel`** (`mob` / `labpbr_6ch`, **unseen**) | R1 `7.4` → **R2 `8.4`** (`8.4 / 8.3`, `0` P0, \$0.28) | R1 `7.8` → **R2 `8.0`** (`8.2 / 7.8`, `22m`) | **DeepSeek `+0.4`** | Showdown peak (`8.4/10`, `127` cubes, `0` P0) |
+| **3-Asset Mean (`R1 -> R2`)** | **R1 `7.40` → R2 `8.20 / 10`** (**`0` total P0s**, **\$0.92 total**) | **R1 `7.20` → R2 `8.00 / 10`** (`0` deadlocks, `31m 23s`) | **DeepSeek `+0.20`** | Both swept **`6/6` `RLVR v4 = 1.0000 PASS`**, `0` zfight, `0` AST defects |
+
+### Key Takeaways & Next-Wave Tuning Rules
+1. **Why Whipped DeepSeek Edged Out Solo Gemini Neon (`8.20` vs `8.00`)**: Under `PLAN.md` + `MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md` + `RLVR v4`, DeepSeek stopped cutting corners, read the tutorial on tool call #1, wrote Python Pillow zoom-crop inspection scripts (`_crop_front_head.png`, `_dev_eyes.png`) on its own initiative, and resolved **9/9 P0 blockers** for **\$0.92 total** across all 6 rounds (`\$0.28–\$0.33`/asset).
+2. **Where Gemini Neon Wins — Stability & Speed**: Gemini Neon had **0 deadlocks and 0 timeouts** (`31m 23s` for all 3 × 2 rounds), whereas DeepSeek still tripped a 64K reasoning-token `length` cap on dense multi-P0 R2 `--resume` unless given an explicit **short-turn tool-calling pacing rule** (*"write code/verify in short turns; never compute all 60+ cube coordinates in one thought"* — adding that 1 line immediately dropped Sentinel R2 to `92–368` tokens/turn and hit `8.4/10`!).
+3. **Why Both Plateaued at `8.0–8.4` vs GPT-6.3-Astra `9.7/10` (Atlas Under-Utilization Fix)**: All builders copied `ppu=1.75` verbatim from the example snippet, packing the entire asset into only `15%–26%` of the `512×512` atlas (`74%–85%` blank void vs GPT-6.3-Astra's `~2.5–3.9 px/BB`). For Wave-2 and `Muse-Glimmer-1.5` inference, target `ppu = 2.0–2.4` on focal weapons/creatures/mobs (up to `2.5–3.0` on hero rune/eye faces while keeping `p90/p10 <= 1.8`) so hero detail fills the `512×512` canvas cleanly.
+
+---
+
 ## 3. Architectural Verdict: Route B (`mc3d_craft.py`) Wins Decisively
 
 1. **+1.0 Round-1 Head-to-Head Lead (`8.2` vs `7.2` in `labpbr_6ch`) & 100% First-Pass Gate Reliability**: Across all 4 distinct Route B R1 builds (`lantern labpbr`, `lantern albedo`, `ironbound_runehammer`, `mossback_terrapin`), Kimi hit **`RLVR = 1.000` and `audit PASS = True` on Round 1 (4/4 = 100%)**, with `0.0%` metallic mud, `0` emissive-metal bleed, `0/0` atlas gutter defects, `1.0` OBB connectivity, and `1.3%–6.2%` linear ramps. Route A failed `audit` (`edge_cage: 7/1`) and produced inverted roof normals + camo blotches on R1.

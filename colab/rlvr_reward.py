@@ -1,25 +1,30 @@
 #!/usr/bin/env python3
-"""Deterministic RLVR / GRPO reward verifier (v3 · Dual-Mode Albedo + LabPBR 1.3 + Anti-AI Craft Gates).
+"""Deterministic RLVR / GRPO reward verifier (v4 · Coplanar Z-Fight, SAT OBB, Category Unbinding, AST Hygiene).
 
 Supports both frozen v2.0 texture modes and both Route A (standalone) and Route B (`import mc3d_craft`):
   - `albedo_only`: MC Dungeons / Cobblemon vanilla hand-painted single-Albedo (+ contact AO,
                    hue-shifted non-muddy ramps, hard binary alpha {0,255} on cutout planes,
-                   anti-gradient/1D-stripe guard)
+                   opaque-gutter & transparent-RGB hygiene, anti-gradient/1D-stripe guard)
   - `labpbr_6ch`:  Wildsbound 6-channel LabPBR 1.3 (`albedo/normal/roughness/metallic/height/emissive`)
                    compiled & verified by `compile_bbmodel.py` + `verify_compiler.py` +
                    sRGB chunk tagging, unit normals, metallic-mud cap, roughness contrast,
                    emissive-into-metal moat isolation, whole-atlas gutter hygiene, and anti-gradient guard.
 
-Topology contract (90% rotated cubes + up to 10-15% hard-alpha cutout planes):
-  - Rejects complex arbitrary meshes (`meshes > 0` unless flat cutout plane)
-  - Checks cross-part texel-density coherence (`p90_ppu / p10_ppu <= 2.2`)
-  - Checks connectivity, grounded `min_y`, non-root `position` track ban, and loop closure.
+v4 Anti-Cheat & Structural Upgrades:
+  1. Exact 3D world-space coplanar same-normal face Z-fighting detector (-0.06 if > 0)
+  2. Exact 15-axis SAT rotated world-space OBB connectivity (obb_connected_ratio >= 0.95)
+  3. Category-aware ortho_pct / multi_axis_pct / thin_pct unbinding (creatures/weapons vs props/armor)
+  4. Strict albedo_only opaque-gutter & cutout transparent-RGB consistency gate (-0.03 if dirty)
+  5. Static AST anti-defensive / anti-laziness gate (bans silent except, border-stomping hacks,
+     periodic modulo stripe loops, zero-focal-art Route B scripts, and dummy/unclosed animations).
 """
 
 from __future__ import annotations
 
 import argparse
+import ast
 import json
+import math
 import os
 import re
 import struct
@@ -47,6 +52,25 @@ FORBIDDEN_CODE_PATTERNS = (
     re.compile(r"\bhttp\.client\b"),
 )
 
+FACE_QUADS = {
+    "south": ((0, 1, 1), (1, 1, 1), (1, 0, 1), (0, 0, 1)),
+    "north": ((1, 1, 0), (0, 1, 0), (0, 0, 0), (1, 0, 0)),
+    "east": ((1, 1, 1), (1, 1, 0), (1, 0, 0), (1, 0, 1)),
+    "west": ((0, 1, 0), (0, 1, 1), (0, 0, 1), (0, 0, 0)),
+    "up": ((0, 1, 0), (1, 1, 0), (1, 1, 1), (0, 1, 1)),
+    "down": ((0, 0, 1), (1, 0, 1), (1, 0, 0), (0, 0, 0)),
+}
+FACE_LOCAL_NORMALS = {
+    "south": np.array([0.0, 0.0, 1.0], dtype=np.float64),
+    "north": np.array([0.0, 0.0, -1.0], dtype=np.float64),
+    "east": np.array([1.0, 0.0, 0.0], dtype=np.float64),
+    "west": np.array([-1.0, 0.0, 0.0], dtype=np.float64),
+    "up": np.array([0.0, 1.0, 0.0], dtype=np.float64),
+    "down": np.array([0.0, -1.0, 0.0], dtype=np.float64),
+}
+PIXEL_COORD_VARS = frozenset({"y", "x", "r", "c", "row", "col", "yy", "xx", "py", "px", "ty", "tx", "i", "j"})
+BANNED_PATCH_FUNCS = frozenset({"finalize_patch", "perimeter_indices", "patch_diff"})
+
 
 def extract_python_code(completion: str) -> str | None:
     if not completion:
@@ -57,18 +81,226 @@ def extract_python_code(completion: str) -> str | None:
     return max(matches, key=len).strip()
 
 
-def _aabb(el: dict[str, Any]) -> tuple[list[float], list[float]]:
-    f, t = el["from"], el["to"]
-    lo = [min(float(f[i]), float(t[i])) for i in range(3)]
-    hi = [max(float(f[i]), float(t[i])) for i in range(3)]
-    return lo, hi
+def _eul_zyx(rot: list[float] | tuple[float, float, float]) -> np.ndarray:
+    rx, ry, rz = [math.radians(float(a)) for a in rot]
+    cx, sx = math.cos(rx), math.sin(rx)
+    cy, sy = math.cos(ry), math.sin(ry)
+    cz, sz = math.cos(rz), math.sin(rz)
+    return np.array([
+        [cz * cy, cz * sy * sx - sz * cx, cz * sy * cx + sz * sx],
+        [sz * cy, sz * sy * sx + cz * cx, sz * sy * cx - cz * sx],
+        [-sy, cy * sx, cy * cx],
+    ], dtype=np.float64)
 
 
-def _boxes_overlap_with_margin(a: tuple[list[float], list[float]], b: tuple[list[float], list[float]], margin: float = 0.0) -> bool:
-    for i in range(3):
-        if a[1][i] + margin < b[0][i] or b[1][i] + margin < a[0][i]:
+def _clip_poly_2d(subj: list[tuple[float, float]], clip: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    def area2(poly: list[tuple[float, float]]) -> float:
+        a = 0.0
+        for i in range(len(poly)):
+            x1, y1 = poly[i]
+            x2, y2 = poly[(i + 1) % len(poly)]
+            a += x1 * y2 - x2 * y1
+        return a
+
+    if len(subj) < 3 or len(clip) < 3:
+        return []
+    s = list(subj)
+    c = list(clip)
+    if area2(s) < 0.0:
+        s.reverse()
+    if area2(c) < 0.0:
+        c.reverse()
+    out = s
+    for i in range(len(c)):
+        if not out:
+            return []
+        cp1 = c[i]
+        cp2 = c[(i + 1) % len(c)]
+        ex, ey = cp2[0] - cp1[0], cp2[1] - cp1[1]
+        inp = out
+        out = []
+        prev = inp[-1]
+        prev_in = (ex * (prev[1] - cp1[1]) - ey * (prev[0] - cp1[0])) >= -1e-9
+        for curr in inp:
+            curr_in = (ex * (curr[1] - cp1[1]) - ey * (curr[0] - cp1[0])) >= -1e-9
+            if curr_in:
+                if not prev_in:
+                    dx, dy = curr[0] - prev[0], curr[1] - prev[1]
+                    denom = ex * dy - ey * dx
+                    if abs(denom) > 1e-12:
+                        t = ((cp1[0] - prev[0]) * ey - (cp1[1] - prev[1]) * ex) / (-denom)
+                        out.append((prev[0] + t * dx, prev[1] + t * dy))
+                out.append(curr)
+            elif prev_in:
+                dx, dy = curr[0] - prev[0], curr[1] - prev[1]
+                denom = ex * dy - ey * dx
+                if abs(denom) > 1e-12:
+                    t = ((cp1[0] - prev[0]) * ey - (cp1[1] - prev[1]) * ex) / (-denom)
+                    out.append((prev[0] + t * dx, prev[1] + t * dy))
+            prev = curr
+            prev_in = curr_in
+    return out
+
+
+def _poly_area_2d(poly: list[tuple[float, float]]) -> float:
+    if len(poly) < 3:
+        return 0.0
+    a = 0.0
+    for i in range(len(poly)):
+        x1, y1 = poly[i]
+        x2, y2 = poly[(i + 1) % len(poly)]
+        a += x1 * y2 - x2 * y1
+    return 0.5 * abs(a)
+
+
+def _extract_cube_world_geom(el: dict[str, Any]) -> tuple[
+    tuple[np.ndarray, np.ndarray],
+    tuple[np.ndarray, np.ndarray, np.ndarray],
+    list[tuple[str, np.ndarray, np.ndarray]],
+]:
+    fr = [float(x) for x in el["from"]]
+    to = [float(x) for x in el["to"]]
+    orig = np.array([float(x) for x in el.get("origin", [0.0, 0.0, 0.0])], dtype=np.float64)
+    M = _eul_zyx(el.get("rotation", [0.0, 0.0, 0.0]))
+    corners = []
+    for ix in (0, 1):
+        for iy in (0, 1):
+            for iz in (0, 1):
+                p = np.array([fr[0] if ix == 0 else to[0], fr[1] if iy == 0 else to[1], fr[2] if iz == 0 else to[2]])
+                corners.append(M @ (p - orig) + orig)
+    arr = np.array(corners, dtype=np.float64)
+    aabb = (arr.min(axis=0), arr.max(axis=0))
+    loc_c = np.array([(fr[k] + to[k]) * 0.5 for k in range(3)], dtype=np.float64)
+    loc_h = np.array([abs(to[k] - fr[k]) * 0.5 for k in range(3)], dtype=np.float64)
+    obb = (M @ (loc_c - orig) + orig, M, loc_h)
+
+    faces: list[tuple[str, np.ndarray, np.ndarray]] = []
+    el_faces = el.get("faces", {})
+    for fn, quad in FACE_QUADS.items():
+        finfo = el_faces.get(fn)
+        if not isinstance(finfo, dict) or "uv" not in finfo:
+            continue
+        u0, v0, u1, v1 = [float(v) for v in finfo["uv"]]
+        if abs(u1 - u0) < 1e-6 or abs(v1 - v0) < 1e-6:
+            continue
+        pts = np.array([
+            M @ (np.array([fr[0] if ix == 0 else to[0], fr[1] if iy == 0 else to[1], fr[2] if iz == 0 else to[2]]) - orig) + orig
+            for ix, iy, iz in quad
+        ], dtype=np.float64)
+        if float(np.linalg.norm(np.cross(pts[1] - pts[0], pts[3] - pts[0]))) < 1e-5:
+            continue
+        faces.append((fn, pts, M @ FACE_LOCAL_NORMALS[fn]))
+    return aabb, obb, faces
+
+
+def detect_coplanar_zfighting(
+    doc: dict[str, Any], sep_tol: float = 0.005, area_tol: float = 0.05
+) -> list[dict[str, Any]]:
+    cubes = [e for e in doc.get("elements", []) if e.get("type", "cube") == "cube"]
+    geom = [_extract_cube_world_geom(e) for e in cubes]
+    hits: list[dict[str, Any]] = []
+    n = len(cubes)
+    for i in range(n):
+        aabb_i, _, faces_i = geom[i]
+        name_i = str(cubes[i].get("name", f"cube_{i}"))
+        for j in range(i + 1, n):
+            aabb_j, _, faces_j = geom[j]
+            if (
+                aabb_i[1][0] + 0.02 < aabb_j[0][0] or aabb_j[1][0] + 0.02 < aabb_i[0][0]
+                or aabb_i[1][1] + 0.02 < aabb_j[0][1] or aabb_j[1][1] + 0.02 < aabb_i[0][1]
+                or aabb_i[1][2] + 0.02 < aabb_j[0][2] or aabb_j[1][2] + 0.02 < aabb_i[0][2]
+            ):
+                continue
+            name_j = str(cubes[j].get("name", f"cube_{j}"))
+            for fn1, pts1, n1 in faces_i:
+                for fn2, pts2, n2 in faces_j:
+                    if float(np.dot(n1, n2)) < 0.998:
+                        continue
+                    sep = abs(float(np.dot(n1, pts2[0] - pts1[0])))
+                    if sep >= sep_tol:
+                        continue
+                    ref = np.array([1.0, 0.0, 0.0]) if abs(float(n1[0])) < 0.8 else np.array([0.0, 1.0, 0.0])
+                    u = np.cross(n1, ref)
+                    u /= float(np.linalg.norm(u))
+                    v = np.cross(n1, u)
+                    o = pts1[0]
+                    p1_2d = [(float(np.dot(p - o, u)), float(np.dot(p - o, v))) for p in pts1]
+                    p2_2d = [(float(np.dot(p - o, u)), float(np.dot(p - o, v))) for p in pts2]
+                    ov_area = _poly_area_2d(_clip_poly_2d(p1_2d, p2_2d))
+                    if ov_area >= area_tol:
+                        hits.append({
+                            "cube_a": name_i,
+                            "face_a": fn1,
+                            "cube_b": name_j,
+                            "face_b": fn2,
+                            "overlap_area": round(ov_area, 3),
+                        })
+    return hits
+
+
+def _obb_overlap_sat(
+    obb1: tuple[np.ndarray, np.ndarray, np.ndarray],
+    obb2: tuple[np.ndarray, np.ndarray, np.ndarray],
+    tol: float = 0.15,
+) -> bool:
+    c1, R1, h1 = obb1
+    c2, R2, h2 = obb2
+    e1 = h1 + tol
+    e2 = h2 + tol
+    t = c2 - c1
+    A = (R1[:, 0], R1[:, 1], R1[:, 2])
+    B = (R2[:, 0], R2[:, 1], R2[:, 2])
+    axes: list[np.ndarray] = [A[0], A[1], A[2], B[0], B[1], B[2]]
+    for a in A:
+        for b in B:
+            cr = np.cross(a, b)
+            nl = float(np.linalg.norm(cr))
+            if nl > 1e-6:
+                axes.append(cr / nl)
+    for ax in axes:
+        dist = abs(float(np.dot(t, ax)))
+        r1 = float(e1[0]) * abs(float(np.dot(A[0], ax))) + float(e1[1]) * abs(float(np.dot(A[1], ax))) + float(e1[2]) * abs(float(np.dot(A[2], ax)))
+        r2 = float(e2[0]) * abs(float(np.dot(B[0], ax))) + float(e2[1]) * abs(float(np.dot(B[1], ax))) + float(e2[2]) * abs(float(np.dot(B[2], ax)))
+        if dist > r1 + r2 + 1e-7:
             return False
     return True
+
+
+def compute_obb_connectivity(doc: dict[str, Any], tol: float = 0.15) -> float:
+    cubes = [e for e in doc.get("elements", []) if e.get("type", "cube") == "cube"]
+    n = len(cubes)
+    if n == 0:
+        return 0.0
+    geom = [_extract_cube_world_geom(e) for e in cubes]
+    seen = [False] * n
+    max_comp = 0
+    margin = 2.0 * tol + 0.05
+    for start in range(n):
+        if seen[start]:
+            continue
+        comp = 0
+        stack = [start]
+        seen[start] = True
+        while stack:
+            u = stack.pop()
+            comp += 1
+            a_u, o_u, _ = geom[u]
+            for v in range(n):
+                if seen[v]:
+                    continue
+                a_v, o_v, _ = geom[v]
+                if (
+                    a_u[1][0] + margin < a_v[0][0] or a_v[1][0] + margin < a_u[0][0]
+                    or a_u[1][1] + margin < a_v[0][1] or a_v[1][1] + margin < a_u[0][1]
+                    or a_u[1][2] + margin < a_v[0][2] or a_v[1][2] + margin < a_u[0][2]
+                ):
+                    continue
+                if _obb_overlap_sat(o_u, o_v, tol=tol):
+                    seen[v] = True
+                    stack.append(v)
+        if comp > max_comp:
+            max_comp = comp
+    return round(max_comp / n, 4)
 
 
 def _has_srgb_chunk(png_path: Path) -> bool:
@@ -86,25 +318,40 @@ def _has_srgb_chunk(png_path: Path) -> bool:
     return False
 
 
-def _singles_count(rgb: np.ndarray) -> int:
-    if rgb.shape[0] < 2 or rgb.shape[1] < 2:
-        return 0
-    key = (rgb[:, :, 0].astype(np.int32) << 16) | (rgb[:, :, 1].astype(np.int32) << 8) | rgb[:, :, 2].astype(np.int32)
+def _rgb_key(rgb: np.ndarray) -> np.ndarray:
+    return (rgb[:, :, 0].astype(np.int32) << 16) | (rgb[:, :, 1].astype(np.int32) << 8) | rgb[:, :, 2].astype(np.int32)
+
+
+def _singles_mask_key(key: np.ndarray) -> np.ndarray:
     solo = np.ones(key.shape, bool)
+    if key.size <= 1:
+        solo[:] = False
+        return solo
     for axis in (0, 1):
         b, m = key.swapaxes(0, axis), solo.swapaxes(0, axis)
         unlike = b[1:] != b[:-1]
         m[:-1] &= unlike
         m[1:] &= unlike
-    return int(solo.sum())
+    return solo
+
+
+def _checker_mask_key(key: np.ndarray) -> np.ndarray:
+    if key.shape[0] < 2 or key.shape[1] < 2:
+        return np.zeros((0, 0), bool)
+    p, q, r, s = key[:-1, :-1], key[:-1, 1:], key[1:, :-1], key[1:, 1:]
+    return (p == s) & (q == r) & (p != q)
+
+
+def _singles_count(rgb: np.ndarray) -> int:
+    if rgb.shape[0] < 2 or rgb.shape[1] < 2:
+        return 0
+    return int(_singles_mask_key(_rgb_key(rgb)).sum())
 
 
 def _checker_count(rgb: np.ndarray) -> int:
     if rgb.shape[0] < 2 or rgb.shape[1] < 2:
         return 0
-    key = (rgb[:, :, 0].astype(np.int32) << 16) | (rgb[:, :, 1].astype(np.int32) << 8) | rgb[:, :, 2].astype(np.int32)
-    p, q, r, s = key[:-1, :-1], key[:-1, 1:], key[1:, :-1], key[1:, 1:]
-    return int(((p == s) & (q == r) & (p != q)).sum())
+    return int(_checker_mask_key(_rgb_key(rgb)).sum())
 
 
 def _is_linear_ramp(L: np.ndarray) -> bool:
@@ -138,10 +385,191 @@ def _is_linear_ramp(L: np.ndarray) -> bool:
     return False
 
 
+# ---------------------------------------------------------------------------
+# Static AST Anti-Defensive & Anti-Laziness Gate + Real Animation Verification
+# ---------------------------------------------------------------------------
+def _expr_contains_coord_mod(node: ast.AST, coord_vars: set[str]) -> bool:
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.BinOp) and isinstance(sub.op, ast.Mod):
+            if isinstance(sub.right, ast.Constant) and isinstance(sub.right.value, int) and sub.right.value in (2, 3, 4, 5):
+                has_subscript = any(isinstance(n, ast.Subscript) for n in ast.walk(sub.left))
+                if has_subscript:
+                    continue
+                lhs_names = {n.id for n in ast.walk(sub.left) if isinstance(n, ast.Name) and n.id in coord_vars}
+                if lhs_names:
+                    return True
+    return False
+
+
+def _body_writes_pixel_or_grid(stmts: list[ast.stmt]) -> bool:
+    for st in stmts:
+        for n in ast.walk(st):
+            if isinstance(n, (ast.Assign, ast.AugAssign)):
+                targets = n.targets if isinstance(n, ast.Assign) else [n.target]
+                for t in targets:
+                    if isinstance(t, ast.Subscript):
+                        return True
+                    if isinstance(t, ast.Name) and any(
+                        tok in t.id.lower() for tok in ("ch", "c", "val", "tone", "code", "col", "px", "pix", "rgb", "row")
+                    ):
+                        return True
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in ("append", "extend", "putpixel"):
+                return True
+    return False
+
+
+def score_code_hygiene(code: str, doc: dict[str, Any]) -> tuple[float, dict[str, Any], list[str]]:
+    """Static AST anti-defensive / anti-laziness gate + real animation motion/closure check."""
+    errs: list[str] = []
+    penalty = 0.0
+    try:
+        tree = ast.parse(code)
+    except SyntaxError as exc:
+        return 0.10, {"ast_error": str(exc)}, [f"ast_syntax_error:{exc}"]
+
+    silent_except_lines: list[int] = []
+    border_stomp_hits: list[str] = []
+    modulo_stripe_lines: list[int] = []
+    uses_craft = False
+    focal_art_calls = 0
+
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            if any(a.name == "mc3d_craft" or a.name.endswith(".mc3d_craft") for a in node.names):
+                uses_craft = True
+        elif isinstance(node, ast.ImportFrom):
+            if node.module and (node.module == "mc3d_craft" or node.module.endswith(".mc3d_craft")):
+                uses_craft = True
+        elif isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute) and node.func.attr in ("set_chart", "plane"):
+                focal_art_calls += 1
+        elif isinstance(node, ast.ExceptHandler):
+            body_trivial = all(
+                isinstance(st, (ast.Pass, ast.Continue))
+                or (isinstance(st, ast.Expr) and isinstance(st.value, ast.Constant) and st.value.value is Ellipsis)
+                for st in node.body
+            )
+            bare_no_raise = node.type is None and not any(isinstance(n, ast.Raise) for n in ast.walk(node))
+            if body_trivial or bare_no_raise:
+                silent_except_lines.append(int(node.lineno))
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.name in BANNED_PATCH_FUNCS:
+                border_stomp_hits.append(f"func:{node.name}")
+
+    class _Visitor(ast.NodeVisitor):
+        def __init__(self) -> None:
+            self.loop_vars: list[set[str]] = []
+
+        def visit_For(self, node: ast.For) -> None:
+            names_in_loop = {n.id.lower() for n in ast.walk(node) if isinstance(n, ast.Name)}
+            if ({"perim", "perimeter"} & names_in_loop) and ({"diff", "edge_cage", "inner_l", "border"} & names_in_loop):
+                if any(isinstance(n, ast.Subscript) for n in ast.walk(node)):
+                    border_stomp_hits.append(f"border_stomp_loop:L{node.lineno}")
+            vnames = {n.id for n in ast.walk(node.target) if isinstance(n, ast.Name)}
+            self.loop_vars.append(vnames)
+            self.generic_visit(node)
+            self.loop_vars.pop()
+
+        def visit_If(self, node: ast.If) -> None:
+            active = set().union(*self.loop_vars) if self.loop_vars else set()
+            coord_active = active & PIXEL_COORD_VARS
+            if coord_active and _expr_contains_coord_mod(node.test, coord_active):
+                if _body_writes_pixel_or_grid(node.body) or _body_writes_pixel_or_grid(node.orelse):
+                    modulo_stripe_lines.append(int(node.lineno))
+            self.generic_visit(node)
+
+        def visit_Assign(self, node: ast.Assign) -> None:
+            for tgt in node.targets:
+                if isinstance(tgt, ast.Subscript) and _expr_contains_coord_mod(tgt.slice, set(PIXEL_COORD_VARS)):
+                    modulo_stripe_lines.append(int(node.lineno))
+            active = set().union(*self.loop_vars) if self.loop_vars else set()
+            coord_active = active & PIXEL_COORD_VARS
+            if coord_active and isinstance(node.value, ast.IfExp) and _expr_contains_coord_mod(node.value.test, coord_active):
+                if _body_writes_pixel_or_grid([node]):
+                    modulo_stripe_lines.append(int(node.lineno))
+            self.generic_visit(node)
+
+    _Visitor().visit(tree)
+    modulo_stripe_lines = sorted(set(modulo_stripe_lines))
+    border_stomp_hits = sorted(set(border_stomp_hits))
+
+    if silent_except_lines:
+        penalty += 0.05
+        errs.append(f"silent_except_handler:L{silent_except_lines[:4]}")
+    if border_stomp_hits:
+        penalty += 0.06
+        errs.append(f"border_stomp_hack:{border_stomp_hits[:4]}")
+    if modulo_stripe_lines:
+        penalty += 0.05
+        errs.append(f"modulo_stripe_loop:L{modulo_stripe_lines[:4]}")
+    if uses_craft and focal_art_calls == 0:
+        penalty += 0.04
+        errs.append("route_b_zero_focal_art")
+
+    # Inspect emitted animations for real non-dummy motion & exact loop closure
+    anims = doc.get("animations", [])
+    max_rot_all = 0.0
+    has_real_motion = False
+    loop_bad = 0
+    for a in anims:
+        if not isinstance(a, dict):
+            continue
+        loop = str(a.get("loop", "once"))
+        length = float(a.get("length", 0.0))
+        for tr in a.get("animators", {}).values():
+            rkfs = sorted(
+                [k for k in tr.get("keyframes", []) if isinstance(k, dict) and k.get("channel") == "rotation"],
+                key=lambda x: float(x.get("time", 0.0)),
+            )
+            t_max = 0.0
+            for k in rkfs:
+                dps = k.get("data_points", [])
+                if dps:
+                    dp = dps[0]
+                    for ax in ("x", "y", "z"):
+                        try:
+                            t_max = max(t_max, abs(float(dp.get(ax, 0.0))))
+                        except (TypeError, ValueError):
+                            pass
+            max_rot_all = max(max_rot_all, t_max)
+            if len(rkfs) >= 3 and t_max >= 1.5:
+                has_real_motion = True
+            if loop == "loop" and len(rkfs) >= 2 and length > 0.0:
+                if abs(float(rkfs[0].get("time", -1.0))) < 1e-3 and abs(float(rkfs[-1].get("time", -1.0)) - length) < 1e-2:
+                    p0 = rkfs[0].get("data_points", [{}])[0]
+                    p1 = rkfs[-1].get("data_points", [{}])[-1]
+                    for ax in ("x", "y", "z"):
+                        try:
+                            d = abs(float(p0.get(ax, 0.0)) - float(p1.get(ax, 0.0))) % 360.0
+                        except (TypeError, ValueError):
+                            d = 180.0
+                        d = min(d, 360.0 - d)
+                        if d > 0.01:
+                            loop_bad += 1
+                            break
+
+    anim_ok = bool(anims) and has_real_motion and loop_bad == 0
+    if not anim_ok:
+        penalty += 0.04
+        errs.append(f"dummy_or_unclosed_animation:max_rot={round(max_rot_all, 2)},loop_bad={loop_bad}")
+
+    meta = {
+        "silent_except_lines": silent_except_lines,
+        "border_stomp_hits": border_stomp_hits,
+        "modulo_stripe_lines": modulo_stripe_lines,
+        "uses_mc3d_craft": uses_craft,
+        "focal_art_calls": focal_art_calls,
+        "anim_ok": anim_ok,
+        "anim_max_rot_deg": round(max_rot_all, 2),
+        "anim_loop_mismatches": loop_bad,
+    }
+    return round(penalty, 4), meta, errs
+
+
 def audit_anti_gradient_and_labpbr(
     doc: dict[str, Any], tex_dir: Path, texture_mode: str
 ) -> tuple[float, dict[str, Any], list[str]]:
-    """Anti-gradient/stripe and LabPBR physical-separation penalty gate (prevents Stage-2 GRPO reward hacking)."""
+    """Anti-gradient/stripe, coplanar Z-fighting, opaque-gutter, and LabPBR physical-separation penalty gate."""
     errs: list[str] = []
     alb = np.array(Image.open(tex_dir / "albedo.png").convert("RGBA"))
     ah, aw = alb.shape[:2]
@@ -203,10 +631,14 @@ def audit_anti_gradient_and_labpbr(
     lr_pct = round(100.0 * linear_ramp_faces / max(1, large_faces), 1)
     gs_pct = round(100.0 * grad_or_stripe / max(1, large_faces), 1)
     lg8_pct = round(100.0 * large8_gs / max(1, large8_faces), 1)
+    coplanar_hits = detect_coplanar_zfighting(doc)
+
     meta: dict[str, Any] = {
         "linear_ramp_pct": lr_pct,
         "grad_stripe_pct": gs_pct,
         "large8_grad_stripe_pct": lg8_pct,
+        "coplanar_zfight_pairs": len(coplanar_hits),
+        "coplanar_zfight_examples": coplanar_hits[:3],
     }
     penalty = 0.0
     if lr_pct > 15.0:
@@ -215,6 +647,32 @@ def audit_anti_gradient_and_labpbr(
     if large8_faces >= 10 and lg8_pct > 30.0:
         penalty += 0.04
         errs.append(f"large8_grad_stripe_pct={lg8_pct}% (>30.0%)")
+    if len(coplanar_hits) > 0:
+        penalty += 0.06
+        errs.append(f"coplanar_zfight_pairs={len(coplanar_hits)}")
+
+    if texture_mode == "albedo_only":
+        alb_key = _rgb_key(alb[:, :, :3])
+        alb_alpha = alb[:, :, 3]
+        op_g = (owners == 0) & (alb_alpha == 255)
+        op_g_2x2 = op_g[:-1, :-1] & op_g[:-1, 1:] & op_g[1:, :-1] & op_g[1:, 1:]
+        og_chk = int((_checker_mask_key(alb_key) & op_g_2x2).sum())
+        og_solo = int((_singles_mask_key(alb_key) & op_g).sum())
+        trans_m = alb_alpha == 0
+        if trans_m.any():
+            tkeys = alb_key[trans_m]
+            vals, cnts = np.unique(tkeys, return_counts=True)
+            t_leaks = int((tkeys != vals[int(np.argmax(cnts))]).sum())
+        else:
+            t_leaks = 0
+        meta.update({
+            "albedo_opaque_gutter_checkers": og_chk,
+            "albedo_opaque_gutter_orphans": og_solo,
+            "albedo_cutout_transparent_rgb_leaks": t_leaks,
+        })
+        if og_solo > 0 or og_chk > 8 or t_leaks > 0:
+            penalty += 0.03
+            errs.append(f"albedo_gutter_hygiene:og_chk={og_chk},og_solo={og_solo},t_leaks={t_leaks}")
 
     if texture_mode == "labpbr_6ch":
         used = (owners > 0) & (alb[:, :, 3] >= 128)
@@ -367,8 +825,7 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
     if n == 0 or len(non_cubes) > 0:
         return 0.0, {"cubes": n, "non_cubes": len(non_cubes)}
 
-    ortho = multi_axis = thin_solid = cutout_planes = 0
-    aabbs = []
+    ortho = single_axis = multi_axis = thin_solid = cutout_planes = 0
     min_y = 1e9
     xs, ys, zs = [], [], []
 
@@ -377,34 +834,30 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
         nz = sum(1 for a in rot if abs(float(a)) > 1e-4)
         if nz == 0:
             ortho += 1
-        elif nz >= 2:
+        elif nz == 1:
+            single_axis += 1
+        else:
             multi_axis += 1
-        lo, hi = _aabb(e)
-        aabbs.append((lo, hi))
-        xs.extend([lo[0], hi[0]])
-        ys.extend([lo[1], hi[1]])
-        zs.extend([lo[2], hi[2]])
-        min_y = min(min_y, lo[1])
-        mt = min(hi[i] - lo[i] for i in range(3))
+        (lo, hi), _, _ = _extract_cube_world_geom(e)
+        xs.extend([float(lo[0]), float(hi[0])])
+        ys.extend([float(lo[1]), float(hi[1])])
+        zs.extend([float(lo[2]), float(hi[2])])
+        min_y = min(min_y, float(lo[1]))
+        fr, to = [float(v) for v in e["from"]], [float(v) for v in e["to"]]
+        mt = min(abs(to[i] - fr[i]) for i in range(3))
         if mt <= 0.05:
             cutout_planes += 1
         elif mt < 1.0:
             thin_solid += 1
 
     ortho_pct = ortho / n
+    single_pct = single_axis / n
     multi_pct = multi_axis / n
     cutout_pct = cutout_planes / n
     thin_pct = (thin_solid + cutout_planes) / n
 
-    visited = {0}
-    stack = [0]
-    while stack:
-        cur = stack.pop()
-        for j in range(n):
-            if j not in visited and _boxes_overlap_with_margin(aabbs[cur], aabbs[j], margin=0.20):
-                visited.add(j)
-                stack.append(j)
-    connected_ratio = len(visited) / n
+    # Exact 15-axis SAT rotated world-space OBB connectivity (tol = 0.15 BB)
+    obb_connected_ratio = compute_obb_connectivity(doc, tol=0.15)
 
     root_uuids = {item["uuid"] for item in doc.get("outliner", []) if isinstance(item, dict) and item.get("uuid")}
     non_root_pos = 0
@@ -420,16 +873,27 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
     min_depth_ratio = 0.08 if category == "weapon" else 0.16
     depth_ok = (min(span_x, span_y, span_z) / max(span_x, span_y, span_z, 1e-4)) >= min_depth_ratio
 
+    # Category-aware orientation & thin-part envelope
+    if category in ("creature", "mob", "endemic"):
+        orient_ok = (multi_pct <= 0.38) and (ortho_pct >= 0.38 or (ortho_pct >= 0.15 and single_pct >= 0.45))
+        thin_ok = (cutout_pct <= 0.15) and (0.04 <= thin_pct <= 0.38)
+    elif category == "weapon":
+        orient_ok = (ortho_pct >= 0.38) and (multi_pct <= 0.38)
+        thin_ok = (cutout_pct <= 0.15) and (thin_pct <= 0.80)
+    else:  # prop, armor, gathering, landmark
+        orient_ok = (ortho_pct >= 0.50) and (multi_pct <= 0.22)
+        thin_ok = (cutout_pct <= 0.15) and (0.04 <= thin_pct <= 0.38)
+
     pts = 0.0
     if 22 <= n <= 130:
         pts += 0.03
-    if ortho_pct >= 0.55 and multi_pct <= 0.12:
+    if orient_ok:
         pts += 0.03
-    if cutout_pct <= 0.15 and 0.04 <= thin_pct <= 0.35:
+    if thin_ok:
         pts += 0.03
     if abs(min_y) <= 0.08:
         pts += 0.02
-    if connected_ratio >= 0.90 and depth_ok:
+    if obb_connected_ratio >= 0.95 and depth_ok:
         pts += 0.02
     if non_root_pos == 0 and len(doc.get("animations", [])) >= 1:
         pts += 0.02
@@ -437,11 +901,13 @@ def score_structural_geometry(doc: dict[str, Any], category: str = "prop") -> tu
     return round(min(0.15, pts), 4), {
         "cubes": n,
         "ortho_pct": round(ortho_pct, 3),
+        "single_axis_pct": round(single_pct, 3),
         "multi_axis_pct": round(multi_pct, 3),
         "cutout_plane_pct": round(cutout_pct, 3),
         "thin_pct": round(thin_pct, 3),
         "min_y_bb": round(min_y, 4),
-        "connected_ratio": round(connected_ratio, 3),
+        "obb_connected_ratio": round(obb_connected_ratio, 4),
+        "connected_ratio": round(obb_connected_ratio, 4),
         "depth_ok": depth_ok,
         "non_root_pos_kf": non_root_pos,
     }
@@ -454,10 +920,13 @@ def evaluate_rollout(
     texture_mode: str = "labpbr_6ch",
     python_exe: str | None = None,
     timeout_sec: int = 25,
+    verifiers_dir: Path | None = None,
 ) -> dict[str, Any]:
     py = python_exe or sys.executable
+    vdir = Path(verifiers_dir) if verifiers_dir is not None else VERIFIERS_DIR
     breakdown: dict[str, Any] = {
         "asset_id": asset_id,
+        "category": category,
         "texture_mode": texture_mode,
         "reward": 0.0,
         "r_exec": 0.0,
@@ -486,11 +955,11 @@ def evaluate_rollout(
         out_dir.mkdir(parents=True, exist_ok=True)
         script_path.write_text(code, encoding="utf-8")
 
-        # Allowlist clean-room `import mc3d_craft` (Route B) via VERIFIERS_DIR on PYTHONPATH
+        # Allowlist clean-room `import mc3d_craft` (Route B) via vdir on PYTHONPATH
         # while remaining 100% compatible with zero-dependency standalone scripts (Route A).
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
-            "PYTHONPATH": str(VERIFIERS_DIR),
+            "PYTHONPATH": str(vdir),
             "PYTHONDONTWRITEBYTECODE": "1",
             "PYTHONNOUSERSITE": "0",
             "TMPDIR": str(tmp_dir),
@@ -561,7 +1030,7 @@ def evaluate_rollout(
             breakdown["tex_meta"] = tex_meta
             breakdown["errors"].extend(tex_errs)
 
-            a_cmd = [py, str(VERIFIERS_DIR / "audit_ecology_asset.py"), "--stage", "w1w2", "--bbmodel", str(bb_path)]
+            a_cmd = [py, str(vdir / "audit_ecology_asset.py"), "--stage", "w1w2", "--bbmodel", str(bb_path)]
             a_res = subprocess.run(a_cmd, capture_output=True, text=True, timeout=timeout_sec)
             c_pts = 0.0
             if a_res.returncode == 0:
@@ -579,14 +1048,14 @@ def evaluate_rollout(
             }
             kind = kind_map.get(category, "entity")
             c_res = subprocess.run(
-                [py, str(VERIFIERS_DIR / "compile_bbmodel.py"), "--input", str(bb_path), "--textures-dir", str(tex_dir),
+                [py, str(vdir / "compile_bbmodel.py"), "--input", str(bb_path), "--textures-dir", str(tex_dir),
                  "--namespace", "wildsbound_rlvr", "--asset-id", asset_id, "--kind", kind, "--out", str(compile_dir)],
                 capture_output=True, text=True, timeout=timeout_sec,
             )
             if c_res.returncode == 0:
                 breakdown["r_compile"] = 0.15
                 v_res = subprocess.run(
-                    [py, str(VERIFIERS_DIR / "verify_compiler.py"), "--namespace", "wildsbound_rlvr",
+                    [py, str(vdir / "verify_compiler.py"), "--namespace", "wildsbound_rlvr",
                      "--asset-id", asset_id, "--kind", kind, "--out", str(compile_dir)],
                     capture_output=True, text=True, timeout=timeout_sec,
                 )
@@ -598,7 +1067,7 @@ def evaluate_rollout(
                 breakdown["errors"].append(f"compile_bbmodel_failed:{(c_res.stderr or c_res.stdout).strip()[:200]}")
 
             a_res = subprocess.run(
-                [py, str(VERIFIERS_DIR / "audit_ecology_asset.py"), "--stage", "a1",
+                [py, str(vdir / "audit_ecology_asset.py"), "--stage", "a1",
                  "--bbmodel", str(bb_path), "--textures-dir", str(tex_dir), "--asset-id", asset_id],
                 capture_output=True, text=True, timeout=timeout_sec,
             )
@@ -628,13 +1097,19 @@ def evaluate_rollout(
                 if a_json.get("errors"):
                     breakdown["errors"].extend(a_json["errors"][:5])
 
-        # Anti-gradient / 1D-stripe & LabPBR physical separation gate (prevents reward hacking)
+        # Anti-gradient / coplanar Z-fight / opaque-gutter / LabPBR physical separation gate
         craft_pen, craft_meta, craft_errs = audit_anti_gradient_and_labpbr(doc, tex_dir, texture_mode)
-        breakdown["r_craft_penalty"] = craft_pen
-        breakdown["craft_meta"] = craft_meta
-        breakdown["errors"].extend(craft_errs)
+        # Static AST anti-defensive / anti-laziness + real animation motion gate
+        hyg_pen, hyg_meta, hyg_errs = score_code_hygiene(code, doc)
 
-        total = breakdown["r_exec"] + breakdown["r_compile"] + breakdown["r_audit"] + breakdown["r_geom"] - craft_pen
+        total_pen = round(craft_pen + hyg_pen, 4)
+        breakdown["r_craft_penalty"] = total_pen
+        breakdown["craft_meta"] = craft_meta
+        breakdown["hygiene_meta"] = hyg_meta
+        breakdown["errors"].extend(craft_errs)
+        breakdown["errors"].extend(hyg_errs)
+
+        total = breakdown["r_exec"] + breakdown["r_compile"] + breakdown["r_audit"] + breakdown["r_geom"] - total_pen
         breakdown["reward"] = round(min(1.0, max(0.0, total)), 4)
         return breakdown
 
@@ -645,8 +1120,15 @@ def main() -> None:
     ap.add_argument("--asset-id", type=str, required=True)
     ap.add_argument("--category", type=str, default="prop")
     ap.add_argument("--texture-mode", choices=["albedo_only", "labpbr_6ch"], default="labpbr_6ch")
+    ap.add_argument("--verifiers-dir", type=Path, default=None)
     args = ap.parse_args()
-    res = evaluate_rollout(args.completion_file.read_text(encoding="utf-8"), args.asset_id, args.category, args.texture_mode)
+    res = evaluate_rollout(
+        args.completion_file.read_text(encoding="utf-8"),
+        args.asset_id,
+        args.category,
+        args.texture_mode,
+        verifiers_dir=args.verifiers_dir,
+    )
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 

@@ -16,8 +16,10 @@
 wildsbound-mc3d-dataset/
 ├── README.md
 ├── docs/
-│   ├── ART_STYLE_AND_DEAI_CONTRACT.md  # RFC-0016 + 去 AI 材质七大红线 + 审校子代理必查闸
-│   └── SMALL_MODEL_PROMPT_PLAYBOOK.md  # 小模型 A/B 实证对战、通用提示词包与 Muse-Glimmer-1.5 对齐指南
+│   ├── ART_STYLE_AND_DEAI_CONTRACT.md      # RFC-0016 + 去 AI 材质七大红线 + 审校子代理必查闸
+│   ├── MC_PIXEL_CRAFT_AND_STYLE_TUTORIAL.md # JAPPA×Saint11×Slynyrd×LabPBR 像素手绘教程与五大反防御陷阱
+│   ├── battle_v4_plan_then_code.md         # 冻结版「先交 PLAN.md 施工图再写码」通用提示词模板
+│   └── SMALL_MODEL_PROMPT_PLAYBOOK.md      # Kimi/DeepSeek/Neon/MiniMax 实证对战、提示词包与小模型对齐指南
 ├── scripts/
 │   ├── dump_antigravity_neon.py        # Track A: 本地 Gemini Neon 视觉审校全量提取
 │   ├── dump_codex_rollouts.py          # Track B 原始提取
@@ -32,8 +34,8 @@ wildsbound-mc3d-dataset/
 │   └── scrubber.py                     # 路径/IP/密钥脱敏与版权图过滤
 ├── pilot_assets/
 │   ├── deai_mc_tex.py                  # Wildsbound 去 AI 7 阶像素笔刷与 6 通道审计引擎
-│   ├── mc3d_craft.py                   # Apache-2.0 洁净室 MC3D 雕塑/世界空间光影/6 通道 LabPBR 工艺库
-│   ├── audit_pilot_deai.py             # 全 6 通道零棋盘/零孤点/反线性渐变/PBR 物理分离门禁
+│   ├── mc3d_craft.py                   # Apache-2.0 洁净室 MC3D 雕塑/世界空间光影/6 通道 LabPBR 工艺库 (v2.2)
+│   ├── audit_pilot_deai.py             # v4 门禁：3D 共面 Z-fighting/15 轴 SAT OBB/AST 反防御/反渐变/PBR 分离
 │   ├── render_mc3d_board.py            # RayFlock 4 节点 Cycles 六视角 + 骨骼姿态渲染板工具
 │   ├── ember_kitsune/                  # Pilot #1: Cobblemon 原创生物（512 Albedo-Only）
 │   ├── moss_rune_golem/                # Pilot #2: MC Dungeons 精英怪（512 LabPBR 6ch）
@@ -43,7 +45,7 @@ wildsbound-mc3d-dataset/
 ├── colab/
 │   ├── train_stage1_sft_pro6000.py     # Stage 1: RTX PRO 6000 96GB 高容量 SFT（r=64 + 可训投影层）
 │   ├── train_stage2_grpo_pro6000.py    # Stage 2: 双模式在线 GRPO（disable_adapter 零额外显存 KL）
-│   ├── rlvr_reward.py                  # 隔离沙箱双模式确定性评分器（含反渐变/LabPBR 门禁与 mc3d_craft 支持）
+│   ├── rlvr_reward.py                  # v4 隔离沙箱双模式评分器（3D 共面/SAT OBB/AST 反偷懒/PBR 与 mc3d_craft）
 │   └── verifiers/                      # Wildsbound 编译器、审计器、deai_mc_tex 与 mc3d_craft 副本
 └── data/                               # 仅追踪轻量报告/考卷；重型图像与 jsonl 由 .gitignore 隔离
     ├── rlvr_prompts.jsonl              # 60 条原创 RLVR 任务（30 albedo_only + 30 labpbr_6ch）

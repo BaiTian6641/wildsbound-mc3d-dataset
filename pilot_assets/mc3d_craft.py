@@ -672,6 +672,65 @@ class CraftAtlas:
             keys = self._enforce_emissive_moat(keys)
             if clean:
                 keys = self._clean_keys(keys, protect_moat=True)
+        elif clean:
+            keys, alpha = self._clean_cutout_keys(keys, alpha)
+        return keys, alpha
+
+    def _clean_cutout_keys(self, keys: np.ndarray, alpha: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Clean cutout-plane opaque pixels & diagonal alpha-checkers for 0/0 atlas gutter hygiene."""
+        h, w = keys.shape
+        if h < 2 or w < 2:
+            return keys, alpha
+        keys = keys.copy()
+        alpha = alpha.copy()
+        bg_sent = -1
+        for _ in range(32):
+            changed = False
+            op = alpha >= 128
+            # 1. Remove completely detached 1px opaque specks (0 opaque 4-neighbors -> alpha confetti)
+            for y in range(h):
+                for x in range(w):
+                    if op[y, x] and not any(op[ny, nx] for ny, nx in _nbrs(y, x, h, w)):
+                        alpha[y, x] = 0
+                        op[y, x] = False
+                        changed = True
+            if not op.any():
+                break
+            if self.mode == "labpbr_6ch":
+                keys = self._enforce_emissive_moat(keys)
+            # Build composite RGB key with bg_sent for transparent pixels (matches uniform gutter RGB)
+            alb_k = np.where(op, _rgb_key(self.lut_alb[keys]), bg_sent)
+            # 2. Resolve 2x2 checkers (both all-opaque AB/BA and diagonal opaque/transparent AB/BA)
+            chk = _checker(alb_k)
+            if chk.any():
+                ys, xs = np.nonzero(chk)
+                for y, x in zip(ys.tolist(), xs.tolist()):
+                    if op[y, x] and op[y, x + 1] and op[y + 1, x] and op[y + 1, x + 1]:
+                        keys[y, x] = keys[y, x + 1]
+                    elif op[y, x] and not op[y, x + 1]:
+                        # Diagonal bridge: connect opaque (y,x)-(y+1,x+1) cleanly into a 2px curve
+                        alpha[y, x + 1] = 255
+                        keys[y, x + 1] = keys[y, x]
+                    elif not op[y, x] and op[y, x + 1]:
+                        alpha[y, x] = 255
+                        keys[y, x] = keys[y, x + 1]
+                    changed = True
+                continue
+            # 3. Resolve opaque orphans (opaque pixel with no matching opaque 4-neighbor)
+            lone = _singles(alb_k) & op
+            if lone.any():
+                ys, xs = np.nonzero(lone)
+                for y, x in zip(ys.tolist(), xs.tolist()):
+                    op_nbs = [q for q in _nbrs(y, x, h, w) if op[q]]
+                    if not op_nbs:
+                        alpha[y, x] = 0
+                    else:
+                        cur = int(keys[y, x])
+                        j, i = min(op_nbs, key=lambda q: (int(keys[q]) // 8 != cur // 8, abs(int(keys[q]) - cur)))
+                        keys[y, x] = keys[j, i]
+                    changed = True
+            if not changed:
+                break
         return keys, alpha
 
 
@@ -1005,15 +1064,31 @@ class ModelBuilder:
                 )
                 f_alpha = np.full((ph, pw), 255, dtype=np.uint8)
 
-            alb[y0 : y0 + ph, x0 : x0 + pw, :3] = self.atlas.lut_alb[keys]
+            alb_patch = self.atlas.lut_alb[keys].copy()
+            trans_px = f_alpha == 0
+            if trans_px.any():
+                alb_patch[trans_px] = (24, 26, 32)
+            alb[y0 : y0 + ph, x0 : x0 + pw, :3] = alb_patch
             alb[y0 : y0 + ph, x0 : x0 + pw, 3] = f_alpha
             if mode == "labpbr_6ch":
-                f_h = self.atlas.lut_h[keys]
+                f_h = self.atlas.lut_h[keys].copy()
+                if trans_px.any():
+                    f_h[trans_px] = 128
                 height[y0 : y0 + ph, x0 : x0 + pw] = f_h
-                norm[y0 : y0 + ph, x0 : x0 + pw] = tile_normals(f_h)
-                rough[y0 : y0 + ph, x0 : x0 + pw] = self.atlas.lut_r[keys]
-                metal[y0 : y0 + ph, x0 : x0 + pw] = self.atlas.lut_m[keys]
-                emissive[y0 : y0 + ph, x0 : x0 + pw] = self.atlas.lut_e[keys]
+                f_n = tile_normals(f_h)
+                if trans_px.any():
+                    f_n[trans_px] = (128, 128, 255)
+                norm[y0 : y0 + ph, x0 : x0 + pw] = f_n
+                f_r = self.atlas.lut_r[keys].copy()
+                f_m = self.atlas.lut_m[keys].copy()
+                f_e = self.atlas.lut_e[keys].copy()
+                if trans_px.any():
+                    f_r[trans_px] = 200
+                    f_m[trans_px] = 0
+                    f_e[trans_px] = (0, 0, 0)
+                rough[y0 : y0 + ph, x0 : x0 + pw] = f_r
+                metal[y0 : y0 + ph, x0 : x0 + pw] = f_m
+                emissive[y0 : y0 + ph, x0 : x0 + pw] = f_e
 
         # 5. Save textures with exact sRGB chunk tagging (albedo & emissive ONLY)
         save_png(tex_dir / "albedo.png", alb, is_srgb=True)
