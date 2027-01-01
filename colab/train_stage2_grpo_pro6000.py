@@ -200,6 +200,22 @@ def main() -> None:
         attn_implementation="sdpa",
         trust_remote_code=True,
     )
+    gen_cfg = getattr(base_model, "generation_config", None)
+    eos_ids: list[int] = []
+    raw_eos = getattr(gen_cfg, "eos_token_id", None)
+    for tid in (raw_eos if isinstance(raw_eos, (list, tuple)) else [raw_eos]):
+        if isinstance(tid, int) and tid >= 0 and tid not in eos_ids:
+            eos_ids.append(tid)
+    if isinstance(tokenizer.eos_token_id, int) and tokenizer.eos_token_id not in eos_ids:
+        eos_ids.append(tokenizer.eos_token_id)
+    eot_id = tokenizer.convert_tokens_to_ids("<|eot|>")
+    if isinstance(eot_id, int) and eot_id >= 0 and eot_id != getattr(tokenizer, "unk_token_id", -1) and eot_id not in eos_ids:
+        eos_ids.append(eot_id)
+    pad_id = getattr(gen_cfg, "pad_token_id", None)
+    if not isinstance(pad_id, int) or pad_id < 0:
+        pad_id = tokenizer.pad_token_id if isinstance(tokenizer.pad_token_id, int) else eos_ids[0]
+    eos_tensor = torch.tensor(eos_ids, dtype=torch.long, device=base_model.device)
+    print(f"[StopIDs] eos_token_id={eos_ids} pad_token_id={pad_id}")
     model = PeftModel.from_pretrained(base_model, str(args.init_adapter), is_trainable=True)
     if args.kl_ref_mode == "init_policy":
         model.load_adapter(str(args.init_adapter), adapter_name="reference", is_trainable=False)
@@ -252,16 +268,16 @@ def main() -> None:
                 top_p=args.top_p,
                 max_new_tokens=token_limit,
                 num_return_sequences=args.group_size,
-                pad_token_id=tokenizer.pad_token_id,
-                eos_token_id=tokenizer.eos_token_id,
+                pad_token_id=pad_id,
+                eos_token_id=eos_ids,
             )
 
         completions_text: list[str] = []
         seq_tensors: list[torch.Tensor] = []
         for g in range(args.group_size):
             seq = gen_ids[g]
-            # Keep the first generated EOS even when pad_id == eos_id.
-            eos = (seq[prompt_len:] == tokenizer.eos_token_id).nonzero(as_tuple=False)
+            # Keep the first generated EOS/EOT even when pad_id overlaps or dual EOS is used.
+            eos = torch.isin(seq[prompt_len:], eos_tensor).nonzero(as_tuple=False)
             if eos.numel():
                 seq = seq[:prompt_len + int(eos[0].item()) + 1]
             seq_tensors.append(seq)

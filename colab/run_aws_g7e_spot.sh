@@ -5,8 +5,12 @@
 #   bash run_aws_g7e_spot.sh [v4_2|v4.2|v4_1|v4.1]
 set -euo pipefail
 
-RAW_VER="${1:-v4_2}"
+RAW_VER="${1:-v4_3}"
 case "$RAW_VER" in
+  v4_3|v4.3|4.3|4_3)
+    VERSION="v4_3"
+    REPO_VER="v4.3"
+    ;;
   v4_2|v4.2|4.2|4_2)
     VERSION="v4_2"
     REPO_VER="v4.2"
@@ -15,7 +19,7 @@ case "$RAW_VER" in
     VERSION="v4_1"
     REPO_VER="v4.1"
     ;;
-  *) echo "ERROR: Supported versions are v4.2 (default) or v4.1." >&2; exit 1 ;;
+  *) echo "ERROR: Supported versions are v4.3 (default), v4.2, or v4.1." >&2; exit 1 ;;
 esac
 DATASET_REPO="TassP0lar/wildsbound-mc3d-dataset-${REPO_VER}"
 TAR_NAME="wildsbound_mc3d_colab_pack_${VERSION}.tar.gz"
@@ -362,3 +366,8 @@ fi
 printf '%s\n' "$VERSION" > "$OUT/TRAINING_COMPLETE"
 upload_file_hf "$OUT/TRAINING_COMPLETE" "TRAINING_COMPLETE" "Training and evaluation completed ($REPO_VER)"
 echo "[DONE] All 3 stages + eval completed and backed up to ${OUTPUT_LORA_REPO}!"
+if [[ "${AUTO_SHUTDOWN:-0}" == "1" ]]; then
+  echo "[Auto-Shutdown] Halting Spot instance (InstanceInitiatedShutdownBehavior=terminate) in 30s..."
+  sleep 30
+  sudo shutdown -h now
+fi

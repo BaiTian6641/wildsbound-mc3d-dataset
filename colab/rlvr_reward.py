@@ -45,7 +45,7 @@ if __package__:
 else:
     from verifiers.mc3d_craft import ModelBuilder, _obb_overlap_sat, exposed_slope_ratios, obb_components
 
-__version__ = "5.2.0"
+__version__ = "5.3.0"
 
 VERIFIERS_DIR = Path(__file__).resolve().parent / "verifiers"
 CODE_BLOCK_RE = re.compile(r"```(?:python|py)?\s*\n(.*?)```", re.DOTALL | re.IGNORECASE)
@@ -56,11 +56,45 @@ FORBIDDEN_CODE_PATTERNS = (
     re.compile(r"\bos\.system\b"),
     re.compile(r"\bos\.popen\b"),
     re.compile(r"\bshutil\.rmtree\b"),
-    re.compile(r"\b(?:import\s+socket|from\s+socket\b|socket\.)"),
+    re.compile(r"\b(?:import\s+socket|from\s+socket\b)"),
     re.compile(r"\b(?:import\s+urllib|from\s+urllib\b)"),
     re.compile(r"\b(?:import\s+requests|from\s+requests\b)"),
     re.compile(r"\bhttp\.client\b"),
 )
+FORBIDDEN_MODULES = frozenset({"subprocess", "socket", "urllib", "requests", "http"})
+FORBIDDEN_ATTR_CALLS = frozenset({
+    ("os", "system"),
+    ("os", "popen"),
+    ("shutil", "rmtree"),
+})
+
+
+def _check_forbidden_code(code: str) -> str | None:
+    """AST-based forbidden import/call check (avoids false positives on English comments like 'socket.')."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        for pat in FORBIDDEN_CODE_PATTERNS:
+            if pat.search(code):
+                return f"forbidden_import_or_call:{pat.pattern}"
+        return None
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for alias in node.names:
+                root_mod = alias.name.split(".")[0]
+                if root_mod in FORBIDDEN_MODULES:
+                    return f"forbidden_import:{alias.name}"
+        elif isinstance(node, ast.ImportFrom):
+            mod = (node.module or "").split(".")[0]
+            if mod in FORBIDDEN_MODULES:
+                return f"forbidden_import:{node.module}"
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            pair = (node.value.id, node.attr)
+            if pair in FORBIDDEN_ATTR_CALLS:
+                return f"forbidden_call:{pair[0]}.{pair[1]}"
+            if node.value.id in ("subprocess", "socket", "urllib", "requests"):
+                return f"forbidden_call:{node.value.id}.{node.attr}"
+    return None
 
 FACE_QUADS = {
     "south": ((0, 1, 1), (1, 1, 1), (1, 0, 1), (0, 0, 1)),
@@ -661,7 +695,9 @@ def audit_anti_gradient_and_labpbr(
 
     owners = np.zeros((ah, aw), dtype=np.uint16)
     large_faces = linear_ramp_faces = grad_or_stripe = large8_faces = large8_gs = 0
+    flat_single_color_faces = 0
     em_bleed = 0
+    em_nonzero_px = 0
     periodic = {}
     strong_periods = set()
     grooves = {"vertical": [], "horizontal": []}
@@ -728,6 +764,8 @@ def audit_anti_gradient_and_labpbr(
                     focal_faces.add(face_id)
             if opaque.all() and ph >= 6 and pw >= 6:
                 large_faces += 1
+                if int(np.unique(_rgb_key(p_alb[:, :, :3])).size) <= 1:
+                    flat_single_color_faces += 1
                 ss_tot_f = float(((L - L.mean()) ** 2).sum())
                 eta2_y = (pw * float(((L.mean(axis=1) - L.mean()) ** 2).sum()) / ss_tot_f) if ss_tot_f > 1e-8 else 0.0
                 # A single dorsal-to-ventral tone boundary is ordinary form lighting.
@@ -749,6 +787,7 @@ def audit_anti_gradient_and_labpbr(
                 me = chans["metallic"][y0:y1, x0:x1]
                 em_m = (em.max(axis=-1) > 25) & (p_alb[:, :, 3] >= 128)
                 if em_m.any():
+                    em_nonzero_px += int(em_m.sum())
                     hi_m = me >= 140
                     adj = np.zeros_like(hi_m)
                     if ph > 1:
@@ -762,6 +801,7 @@ def audit_anti_gradient_and_labpbr(
     lr_pct = round(100.0 * linear_ramp_faces / max(1, large_faces), 1)
     gs_pct = round(100.0 * grad_or_stripe / max(1, large_faces), 1)
     lg8_pct = round(100.0 * large8_gs / max(1, large8_faces), 1)
+    flat_pct = round(100.0 * flat_single_color_faces / max(1, large_faces), 1)
     coplanar_hits = detect_coplanar_zfighting(doc)
     atlas_fill_ratio = round(float((owners > 0).mean()), 4)
     face_ppus: list[float] = []
@@ -808,6 +848,7 @@ def audit_anti_gradient_and_labpbr(
         "linear_ramp_pct": lr_pct,
         "grad_stripe_pct": gs_pct,
         "large8_grad_stripe_pct": lg8_pct,
+        "flat_single_color_face_pct": flat_pct,
         "coplanar_zfight_pairs": len(coplanar_hits),
         "coplanar_zfight_examples": coplanar_hits[:3],
         "atlas_fill_ratio": atlas_fill_ratio,
@@ -849,7 +890,19 @@ def audit_anti_gradient_and_labpbr(
     if large8_faces >= 10 and lg8_pct > 30.0:
         penalty += 0.04
         errs.append(f"large8_grad_stripe_pct={lg8_pct}% (>30.0%)")
-    if len(coplanar_hits) > 0:
+    if large_faces >= 10 and flat_pct > 90.0:
+        penalty += 0.25
+        errs.append(f"flat_single_color_face_pct={flat_pct}% (>90%)")
+    elif large_faces >= 10 and flat_pct > 82.0:
+        penalty += 0.14
+        errs.append(f"flat_single_color_face_pct={flat_pct}% (>82%)")
+    if len(coplanar_hits) > 80:
+        penalty += 0.35
+        errs.append(f"coplanar_zfight_pairs={len(coplanar_hits)} (>80 severe)")
+    elif len(coplanar_hits) > 20:
+        penalty += 0.18
+        errs.append(f"coplanar_zfight_pairs={len(coplanar_hits)} (>20)")
+    elif len(coplanar_hits) > 0:
         penalty += 0.06
         errs.append(f"coplanar_zfight_pairs={len(coplanar_hits)}")
 
@@ -895,6 +948,7 @@ def audit_anti_gradient_and_labpbr(
             "metallic_mud_pct": mud_pct,
             "roughness_std": r_std,
             "emissive_metal_bleed": em_bleed,
+            "emissive_nonzero_px": em_nonzero_px,
         })
         if not srgb_ok:
             penalty += 0.03
@@ -1163,10 +1217,10 @@ def evaluate_rollout(
         breakdown["errors"].append("no_python_code_block")
         return breakdown
 
-    for pat in FORBIDDEN_CODE_PATTERNS:
-        if pat.search(code):
-            breakdown["errors"].append(f"forbidden_import_or_call:{pat.pattern}")
-            return breakdown
+    forbidden_err = _check_forbidden_code(code)
+    if forbidden_err:
+        breakdown["errors"].append(forbidden_err)
+        return breakdown
 
     with tempfile.TemporaryDirectory(prefix="mc3d_rlvr_") as tmp:
         tmp_dir = Path(tmp)
@@ -1323,9 +1377,31 @@ def evaluate_rollout(
         # Static AST anti-defensive / anti-laziness + real animation motion gate
         hyg_pen, hyg_meta, hyg_errs = score_code_hygiene(code, doc, craft_meta["focal_face_count"])
 
-        if geom_meta.get("strict_obb_connected_ratio", 0) < 0.96:
-            craft_pen += 0.08
-            craft_errs.append(f"strict_obb_connected_ratio={geom_meta.get('strict_obb_connected_ratio', 0)} (<0.96)")
+        reward_cap = 1.0
+        min_y_bb = float(geom_meta.get("min_y_bb", 0.0))
+        if abs(min_y_bb) > 0.35:
+            craft_pen += 0.25
+            reward_cap = min(reward_cap, 0.35)
+            craft_errs.append(f"grounding_violation:min_y_bb={min_y_bb}")
+
+        strict_obb = float(geom_meta.get("strict_obb_connected_ratio", 0.0))
+        detached_n = len(geom_meta.get("detached_components") or [])
+        if strict_obb < 0.95 or detached_n >= 2:
+            craft_pen += 0.30
+            reward_cap = min(reward_cap, 0.40)
+            craft_errs.append(f"strict_obb_connected_ratio={strict_obb} (detached={detached_n})")
+        elif strict_obb < 0.999 or detached_n > 0:
+            craft_pen += 0.14
+            craft_errs.append(f"strict_obb_connected_ratio={strict_obb} (detached={detached_n})")
+
+        if craft_meta.get("coplanar_zfight_pairs", 0) > 80:
+            reward_cap = min(reward_cap, 0.40)
+
+        if texture_mode == "labpbr_6ch" and ("recessed_rune_socket(" in code or "recessed_eye_cavity(" in code):
+            if int(craft_meta.get("emissive_nonzero_px", 0)) == 0:
+                craft_pen += 0.15
+                craft_errs.append("dead_emissive_channel:emissive_nonzero_px=0")
+
         if geom_meta.get("buried_slope_count", 0):
             craft_pen += 0.03
             craft_errs.append(f"buried_slope_count={geom_meta['buried_slope_count']}")
@@ -1337,7 +1413,7 @@ def evaluate_rollout(
         breakdown["errors"].extend(hyg_errs)
 
         total = breakdown["r_exec"] + breakdown["r_compile"] + breakdown["r_audit"] + breakdown["r_geom"] - total_pen
-        breakdown["reward"] = round(min(1.0, max(0.0, total)), 4)
+        breakdown["reward"] = round(min(reward_cap, max(0.0, total)), 4)
         return breakdown
 
 

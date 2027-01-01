@@ -483,7 +483,7 @@ def verify_execution(rows: list[dict[str, Any]]) -> dict[str, Any]:
     from rlvr_reward import __version__ as reward_version
     from verifiers.mc3d_craft import __version__ as craft_version
 
-    assert craft_version.startswith("3.6.") and reward_version.startswith("5.2.")
+    assert craft_version.startswith("3.6.") and reward_version.startswith(("5.2.", "5.3."))
     playbook = (ROOT / "docs/SMALL_MODEL_PROMPT_PLAYBOOK.md").read_text(encoding="utf-8")
     blocks = FENCE.findall(playbook)
     assert blocks and playbook.count("```") == 2 * len(blocks)

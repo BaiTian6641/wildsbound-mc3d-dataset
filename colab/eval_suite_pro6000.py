@@ -175,6 +175,22 @@ class LocalHFBackend:
         self.model.eval()
         self.device = next(self.model.parameters()).device
         self.effort = effort
+        gen_cfg = getattr(base, "generation_config", None)
+        eos_ids: list[int] = []
+        raw_eos = getattr(gen_cfg, "eos_token_id", None)
+        for tid in (raw_eos if isinstance(raw_eos, (list, tuple)) else [raw_eos]):
+            if isinstance(tid, int) and tid >= 0 and tid not in eos_ids:
+                eos_ids.append(tid)
+        if isinstance(self.tokenizer.eos_token_id, int) and self.tokenizer.eos_token_id not in eos_ids:
+            eos_ids.append(self.tokenizer.eos_token_id)
+        eot_id = self.tokenizer.convert_tokens_to_ids("<|eot|>")
+        if isinstance(eot_id, int) and eot_id >= 0 and eot_id != getattr(self.tokenizer, "unk_token_id", -1) and eot_id not in eos_ids:
+            eos_ids.append(eot_id)
+        pad_id = getattr(gen_cfg, "pad_token_id", None)
+        if not isinstance(pad_id, int) or pad_id < 0:
+            pad_id = self.tokenizer.pad_token_id if isinstance(self.tokenizer.pad_token_id, int) else eos_ids[0]
+        self.eos_ids = eos_ids
+        self.pad_id = pad_id
 
     def generate(
         self,
@@ -208,8 +224,8 @@ class LocalHFBackend:
                 do_sample=temperature > 0.0,
                 temperature=temperature if temperature > 0.0 else None,
                 max_new_tokens=max_tokens,
-                pad_token_id=self.tokenizer.pad_token_id or self.tokenizer.eos_token_id,
-                eos_token_id=self.tokenizer.eos_token_id,
+                pad_token_id=self.pad_id,
+                eos_token_id=self.eos_ids,
             )
         new_ids = gen[0, plen:]
         return self.tokenizer.decode(new_ids, skip_special_tokens=True), int(new_ids.numel())
