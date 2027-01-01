@@ -225,11 +225,17 @@ class AssistantOnlyMultimodalCollator:
             if isinstance(tid, int) and tid >= 0 and tid not in (self.tokenizer.unk_token_id, self.tokenizer.eos_token_id):
                 self.special_img_ids.add(tid)
 
-    def _load_images(self, rel_paths: list[str]) -> list[Image.Image]:
+    def _load_images(self, rel_paths: list[str], max_side: int = 1600) -> list[Image.Image]:
         imgs: list[Image.Image] = []
         for rel in rel_paths:
             with Image.open(self.data_root / rel) as im:
-                imgs.append(im.convert("RGB"))
+                rgb = im.convert("RGB")
+                if max_side > 0 and max(rgb.size) > max_side:
+                    scale = max_side / float(max(rgb.size))
+                    nw = max(1, int(round(rgb.size[0] * scale)))
+                    nh = max(1, int(round(rgb.size[1] * scale)))
+                    rgb = rgb.resize((nw, nh), Image.Resampling.LANCZOS)
+                imgs.append(rgb)
         return imgs
 
     def _encoded_ids(self, text: str, imgs: list[Image.Image]) -> list[int]:
@@ -244,39 +250,114 @@ class AssistantOnlyMultimodalCollator:
         enc = self.processor(**kw)
         return enc["input_ids"][0].tolist()
 
+    def _count_special_img_tokens(self, ids: torch.Tensor) -> int:
+        if not self.special_img_ids:
+            return 0
+        mask = torch.zeros_like(ids, dtype=torch.bool)
+        for tid in self.special_img_ids:
+            mask |= (ids == tid)
+        return int(mask.sum().item())
+
+    def _encode_sample_safely(
+        self, msgs: list[dict[str, Any]], loaded: list[Image.Image], rec_id: Any
+    ) -> tuple[dict[str, torch.Tensor], list[dict[str, Any]], list[Image.Image], str]:
+        """Encode a single sample without ever slicing through an image placeholder.
+
+        If a multi-turn sample exceeds `max_seq_len` and has image placeholders after
+        `max_seq_len`, drop trailing turns (keeping at least the first assistant turn)
+        until all remaining images fit strictly before `max_seq_len`, then right-slice
+        only sequence-dimension tensors while keeping `pixel_values`/`image_grid_thw`
+        1-to-1 aligned with the surviving image tokens.
+        """
+        cur_msgs = list(msgs)
+        cur_imgs = list(loaded)
+
+        while True:
+            full_text = _apply_chat_template_safe(
+                self.processor, cur_msgs, add_generation_prompt=False, reasoning_effort=self.reasoning_effort
+            )
+            kw: dict[str, Any] = {
+                "text": [full_text],
+                "return_tensors": "pt",
+                "padding": False,
+                "truncation": False,
+            }
+            if cur_imgs:
+                kw["images"] = cur_imgs
+            enc = dict(self.processor(**kw))
+            seq_len = int(enc["input_ids"].shape[1])
+            if seq_len <= self.max_seq_len:
+                return enc, cur_msgs, cur_imgs, full_text
+
+            if cur_imgs:
+                total_img_toks = self._count_special_img_tokens(enc["input_ids"][0])
+                kept_img_toks = self._count_special_img_tokens(enc["input_ids"][0, :self.max_seq_len])
+                if kept_img_toks < total_img_toks:
+                    # Drop the trailing turn(s) back to the previous assistant turn so no image is split
+                    asst_positions = [j for j, m in enumerate(cur_msgs) if m.get("role") == "assistant"]
+                    if len(asst_positions) >= 2:
+                        cut_to = asst_positions[-2] + 1
+                        cur_msgs = cur_msgs[:cut_to]
+                        cur_imgs = cur_imgs[:_count_image_placeholders(cur_msgs)]
+                        continue
+                    raise ValueError(
+                        f"{rec_id}: image tokens ({kept_img_toks}/{total_img_toks}) cannot fit in max_seq_len={self.max_seq_len}"
+                    )
+
+            # All image tokens (if any) lie strictly within [:max_seq_len]; safe to right-slice sequence tensors.
+            for k, v in list(enc.items()):
+                if isinstance(v, torch.Tensor) and v.ndim >= 2 and v.shape[1] == seq_len and k not in ("pixel_values", "image_grid_thw"):
+                    enc[k] = v[:, :self.max_seq_len]
+            return enc, cur_msgs, cur_imgs, full_text
+
     def __call__(self, batch: list[dict[str, Any]]) -> dict[str, torch.Tensor]:
+        encoded_samples: list[dict[str, torch.Tensor]] = []
         full_texts: list[str] = []
-        batch_images: list[Image.Image] = []
         per_sample_msgs: list[list[dict[str, Any]]] = []
         per_sample_imgs: list[list[Image.Image]] = []
-        has_any_image = False
 
-        for rec in batch:
+        for idx, rec in enumerate(batch):
+            rec_id = rec.get("id", idx)
             msgs = _normalize_messages_for_processor(rec["messages"])
-            full_text = _apply_chat_template_safe(
-                self.processor, msgs, add_generation_prompt=False, reasoning_effort=self.reasoning_effort
-            )
-            full_texts.append(full_text)
-            per_sample_msgs.append(msgs)
-
             rel_imgs = rec.get("images") or []
             loaded = self._load_images(rel_imgs) if rel_imgs else []
-            per_sample_imgs.append(loaded)
-            if loaded:
-                has_any_image = True
-                batch_images.extend(loaded)
+            enc, cur_msgs, cur_imgs, full_text = self._encode_sample_safely(msgs, loaded, rec_id)
+            encoded_samples.append(enc)
+            full_texts.append(full_text)
+            per_sample_msgs.append(cur_msgs)
+            per_sample_imgs.append(cur_imgs)
 
-        proc_kwargs: dict[str, Any] = {
-            "text": full_texts,
-            "return_tensors": "pt",
-            "padding": True,
-            "truncation": True,
-            "max_length": self.max_seq_len,
-        }
-        if has_any_image:
-            proc_kwargs["images"] = batch_images
+        if len(encoded_samples) == 1:
+            model_inputs = dict(encoded_samples[0])
+        else:
+            max_len = max(int(e["input_ids"].shape[1]) for e in encoded_samples)
+            pad_id = int(self.tokenizer.pad_token_id)
+            padded_ids = []
+            padded_mask = []
+            pv_list = []
+            grid_list = []
+            for e in encoded_samples:
+                cur_len = int(e["input_ids"].shape[1])
+                pad_n = max_len - cur_len
+                if pad_n > 0:
+                    padded_ids.append(F.pad(e["input_ids"], (0, pad_n), value=pad_id))
+                    padded_mask.append(F.pad(e["attention_mask"], (0, pad_n), value=0))
+                else:
+                    padded_ids.append(e["input_ids"])
+                    padded_mask.append(e["attention_mask"])
+                if "pixel_values" in e:
+                    pv_list.append(e["pixel_values"])
+                if "image_grid_thw" in e:
+                    grid_list.append(e["image_grid_thw"])
+            model_inputs = {
+                "input_ids": torch.cat(padded_ids, dim=0),
+                "attention_mask": torch.cat(padded_mask, dim=0),
+            }
+            if pv_list:
+                model_inputs["pixel_values"] = torch.cat(pv_list, dim=0)
+            if grid_list:
+                model_inputs["image_grid_thw"] = torch.cat(grid_list, dim=0)
 
-        model_inputs = self.processor(**proc_kwargs)
         input_ids = model_inputs["input_ids"]
         attn_mask = model_inputs["attention_mask"]
         labels = torch.full_like(input_ids, -100)
@@ -298,6 +379,7 @@ class AssistantOnlyMultimodalCollator:
             asst_indices = [j for j, m in enumerate(msgs) if m.get("role") == "assistant"]
             if not asst_indices:
                 raise ValueError(f"{rec_id}: no assistant turns to supervise")
+            supervised_turns = 0
             for j in asst_indices:
                 prefix_msgs = msgs[:j]
                 through_msgs = msgs[: j + 1]
@@ -316,15 +398,20 @@ class AssistantOnlyMultimodalCollator:
                     self._encoded_ids(p_text, sample_imgs[:n_img_prefix]), full_ids,
                     self.tokenizer, context=context,
                 )
+                if start_rel >= seq_len:
+                    continue
                 end_rel = seq_len if t_text == full_texts[i] else aligned_prefix_length(
                     self._encoded_ids(t_text, sample_imgs[:n_img_through]), full_ids,
                     self.tokenizer, context=f"{context} end",
                 )
                 start_rel = max(1, start_rel)  # Causal shift needs a preceding token.
                 if not any(t not in self.special_img_ids for t in full_ids[start_rel:end_rel]):
-                    raise ValueError(f"{context}: zero supervised tokens (max_seq_len={self.max_seq_len})")
+                    continue
                 span = slice(offset + start_rel, offset + end_rel)
                 labels[i, span] = input_ids[i, span]
+                supervised_turns += 1
+            if supervised_turns == 0:
+                raise ValueError(f"{rec_id}: zero supervised tokens (max_seq_len={self.max_seq_len})")
 
         # A real assistant EOS may have the same ID as padding.
         labels[attn_mask == 0] = -100

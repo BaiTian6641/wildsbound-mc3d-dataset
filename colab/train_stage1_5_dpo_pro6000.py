@@ -72,7 +72,7 @@ def load_dpo_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
-def load_rgb_images(data_root: Path, rel_paths: list[str] | None) -> list[Image.Image]:
+def load_rgb_images(data_root: Path, rel_paths: list[str] | None, max_side: int = 1600) -> list[Image.Image]:
     """Load RGB PIL images for multimodal pairs; returns `[]` cleanly for text-only (`images: []`) pairs."""
     imgs: list[Image.Image] = []
     for rel in rel_paths or []:
@@ -82,7 +82,13 @@ def load_rgb_images(data_root: Path, rel_paths: list[str] | None) -> list[Image.
         if not p.is_file():
             raise FileNotFoundError(f"Missing DPO image: {p}")
         with Image.open(p) as im:
-            imgs.append(im.convert("RGB"))
+            rgb = im.convert("RGB")
+            if max_side > 0 and max(rgb.size) > max_side:
+                scale = max_side / float(max(rgb.size))
+                nw = max(1, int(round(rgb.size[0] * scale)))
+                nh = max(1, int(round(rgb.size[1] * scale)))
+                rgb = rgb.resize((nw, nh), Image.Resampling.LANCZOS)
+            imgs.append(rgb)
     return imgs
 
 
