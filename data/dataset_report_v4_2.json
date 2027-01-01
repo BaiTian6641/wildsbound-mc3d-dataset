@@ -1,0 +1,248 @@
+{
+  "version": "v4.2",
+  "version_tag": "v4_2",
+  "created_utc": "2027-01-01T12:37:06Z",
+  "target_model": "nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink",
+  "counts": {
+    "train_sft": 851,
+    "val_sft": 86,
+    "train_dpo": 169,
+    "val_dpo": 27,
+    "rlvr_prompts_v4_2": 447,
+    "rsi_3tier_bench": 18,
+    "blind_exam_10": 10,
+    "blind_spatial_exam": 96,
+    "referenced_images": 899
+  },
+  "sft_by_track": {
+    "train": {
+      "track_a_v2": 45,
+      "track_a_v4_1_visual_critic": 11,
+      "track_a_v4_2_visual_critic": 2,
+      "track_a_v4_anticamo_critic": 16,
+      "track_b_v2": 154,
+      "track_b_v4_diff": 25,
+      "track_c_v2": 92,
+      "track_c_v4_1_multistage_w1w2": 2,
+      "track_c_v4_1_w1w2_rig_blockout": 9,
+      "track_c_v4_1_weapon_seal": 1,
+      "track_c_v4_2_pro200_a1": 5,
+      "track_c_v4_2_pro200_t2": 6,
+      "track_c_v4_2_pro200_w1w2": 4,
+      "track_c_v4_2_rsi_replay": 3,
+      "track_c_v4_astra_gold": 98,
+      "track_d_v2": 83,
+      "track_d_v4_hardcase": 46,
+      "track_e_v2": 72,
+      "track_e_v4_1_mcp_verified": 2,
+      "track_f_v2": 44,
+      "track_f_v4_1_rework": 4,
+      "track_f_v4_pilot_multiturn": 1,
+      "track_g_v2": 62,
+      "track_h_v2": 64
+    },
+    "val": {
+      "track_a_v2": 2,
+      "track_a_v4_1_visual_critic": 3,
+      "track_a_v4_2_visual_critic": 1,
+      "track_a_v4_anticamo_critic": 2,
+      "track_b_v2": 12,
+      "track_b_v4_diff": 2,
+      "track_c_v2": 8,
+      "track_c_v4_1_multistage_w1w2": 1,
+      "track_c_v4_1_w1w2_rig_blockout": 1,
+      "track_c_v4_2_pro200_a1": 1,
+      "track_c_v4_2_pro200_t2": 1,
+      "track_c_v4_2_rsi_replay": 1,
+      "track_c_v4_astra_gold": 4,
+      "track_d_v2": 9,
+      "track_d_v4_hardcase": 4,
+      "track_e_v2": 5,
+      "track_f_v4_1_rework": 1,
+      "track_f_v4_2_pro200_rework": 1,
+      "track_g_v2": 4,
+      "track_h_spatial_ambiguity": 2,
+      "track_h_spatial_contact": 2,
+      "track_h_spatial_hierarchy": 2,
+      "track_h_spatial_mirror": 2,
+      "track_h_spatial_occlusion": 2,
+      "track_h_spatial_pivot": 2,
+      "track_h_spatial_uv": 2,
+      "track_h_spatial_views": 2,
+      "track_h_v2": 7
+    }
+  },
+  "dpo_by_track": {
+    "train": {
+      "dpo_v4_anticamo_critic": 16,
+      "dpo_v4_anticamo_strategy": 16,
+      "track_d_dpo_cement_pillar_inflation": 7,
+      "track_d_dpo_flat_boxy_dead_face": 6,
+      "track_d_dpo_flat_paper_depth": 7,
+      "track_d_dpo_floating_detached_part": 8,
+      "track_d_dpo_missing_anim_name_and_position_track": 7,
+      "track_d_dpo_texel_density_clash": 7,
+      "track_d_dpo_voxel_stair_stepping": 7,
+      "track_d_dpo_wrong_joint_pivot_scissor_gap": 7,
+      "track_d_v4_dpo_hardcase": 19,
+      "track_g_visual_dpo": 24,
+      "track_v4_1_critic_dpo": 9,
+      "track_v4_1_twin_track_dpo": 9,
+      "track_v4_2_gate_dpo": 2,
+      "track_v4_2_neon_high_dpo": 8,
+      "track_v4_2_rsi_replay_dpo": 5,
+      "track_v4_2_twin_track_dpo": 5
+    },
+    "val": {
+      "dpo_v4_anticamo_critic": 2,
+      "dpo_v4_anticamo_strategy": 2,
+      "track_d_dpo_cement_pillar_inflation": 1,
+      "track_d_dpo_flat_boxy_dead_face": 1,
+      "track_d_dpo_flat_paper_depth": 1,
+      "track_d_dpo_missing_anim_name_and_position_track": 1,
+      "track_d_dpo_texel_density_clash": 1,
+      "track_d_dpo_voxel_stair_stepping": 1,
+      "track_d_dpo_wrong_joint_pivot_scissor_gap": 1,
+      "track_d_v4_dpo_hardcase": 2,
+      "track_g_visual_dpo": 2,
+      "track_v4_1_critic_dpo": 3,
+      "track_v4_1_twin_track_dpo": 3,
+      "track_v4_2_gate_dpo": 1,
+      "track_v4_2_rsi_replay_dpo": 4,
+      "track_v4_2_twin_track_dpo": 1
+    }
+  },
+  "dpo_length_baseline": {
+    "train": {
+      "wins": 85,
+      "total": 169,
+      "accuracy": 0.503
+    },
+    "val": {
+      "wins": 14,
+      "total": 27,
+      "accuracy": 0.5185
+    },
+    "by_track": {
+      "dpo_v4_anticamo_critic": {
+        "wins": 9,
+        "total": 18,
+        "accuracy": 0.5
+      },
+      "dpo_v4_anticamo_strategy": {
+        "wins": 9,
+        "total": 18,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_cement_pillar_inflation": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_flat_boxy_dead_face": {
+        "wins": 3,
+        "total": 7,
+        "accuracy": 0.4286
+      },
+      "track_d_dpo_flat_paper_depth": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_floating_detached_part": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_missing_anim_name_and_position_track": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_texel_density_clash": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_voxel_stair_stepping": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_dpo_wrong_joint_pivot_scissor_gap": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_d_v4_dpo_hardcase": {
+        "wins": 11,
+        "total": 21,
+        "accuracy": 0.5238
+      },
+      "track_g_visual_dpo": {
+        "wins": 13,
+        "total": 26,
+        "accuracy": 0.5
+      },
+      "track_v4_1_critic_dpo": {
+        "wins": 6,
+        "total": 12,
+        "accuracy": 0.5
+      },
+      "track_v4_1_twin_track_dpo": {
+        "wins": 6,
+        "total": 12,
+        "accuracy": 0.5
+      },
+      "track_v4_2_gate_dpo": {
+        "wins": 2,
+        "total": 3,
+        "accuracy": 0.6667
+      },
+      "track_v4_2_neon_high_dpo": {
+        "wins": 4,
+        "total": 8,
+        "accuracy": 0.5
+      },
+      "track_v4_2_rsi_replay_dpo": {
+        "wins": 5,
+        "total": 9,
+        "accuracy": 0.5556
+      },
+      "track_v4_2_twin_track_dpo": {
+        "wins": 3,
+        "total": 6,
+        "accuracy": 0.5
+      }
+    }
+  },
+  "v4_2_highlights": {
+    "legacy_dpo_custom_rewrites_applied": 44,
+    "boilerplate_dpo_survivors": 0,
+    "cross_stage_zero_asset_leak": true,
+    "shared_train_val_images": 0,
+    "holdouts_isolated_in_val": [
+      "coral_pangolin (Route A)",
+      "06_moonlit_bloom_cluster",
+      "gathering/honey_hive"
+    ],
+    "sealed_pro200_hero_assets": {
+      "uniform_24x_32x": [
+        "moonveil_ferret",
+        "runic_warden_shrine",
+        "basalt_warder",
+        "sunforged_paladin_armor"
+      ],
+      "hd_76x_97x": [
+        "mossback_stagling",
+        "frostpaw_fox",
+        "coral_pangolin (val)"
+      ]
+    },
+    "new_dpo_ab_balance": {
+      "winner_A": 14,
+      "winner_B": 12
+    },
+    "neon_high_vs_xhigh_provenance_honesty": "All degraded Antigravity XHigh runs tagged `gemini-4-neon-xhigh-degraded`; clean `gemini-4-neon-high` benchmarks included."
+  }
+}

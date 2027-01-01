@@ -259,37 +259,89 @@ FACE_DEFS = {
     "down": ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)),
 }
 
+def _vec3_from_kf(kf):
+    dp0 = kf["data_points"][0]
+    return [float(dp0["x"]), float(dp0["y"]), float(dp0["z"])]
+
+
+def _eval_channel(kfs, t, default):
+    if not kfs:
+        return list(default)
+    kfs = sorted(kfs, key=lambda k: float(k.get("time", 0.0)))
+    n = len(kfs)
+    for idx, kf in enumerate(kfs):
+        t0 = float(kf["time"])
+        v0 = _vec3_from_kf(kf)
+        if t <= t0 or idx == n - 1:
+            return v0
+        t1 = float(kfs[idx + 1]["time"])
+        if t <= t1:
+            interp = (kf.get("interpolation") or "linear").lower()
+            if interp == "step":
+                return v0
+            v1 = _vec3_from_kf(kfs[idx + 1])
+            dt = max(1e-6, t1 - t0)
+            u = (t - t0) / dt
+            if interp == "catmullrom":
+                p0 = _vec3_from_kf(kfs[max(0, idx - 1)])
+                p3 = _vec3_from_kf(kfs[min(n - 1, idx + 2)])
+                u2, u3 = u * u, u * u * u
+                return [
+                    0.5 * ((2.0 * v0[i]) + (-p0[i] + v1[i]) * u + (2.0 * p0[i] - 5.0 * v0[i] + 4.0 * v1[i] - p3[i]) * u2 + (-p0[i] + 3.0 * v0[i] - 3.0 * v1[i] + p3[i]) * u3)
+                    for i in range(3)
+                ]
+            if interp == "bezier":
+                kf1 = kfs[idx + 1]
+                rt = kf.get("bezier_right_time") or [0.1, 0.1, 0.1]
+                rv = kf.get("bezier_right_value") or [0.0, 0.0, 0.0]
+                lt = kf1.get("bezier_left_time") or [-0.1, -0.1, -0.1]
+                lv = kf1.get("bezier_left_value") or [0.0, 0.0, 0.0]
+                out = []
+                for i in range(3):
+                    rti = float(rt[i] if i < len(rt) else rt[0])
+                    rvi = float(rv[i] if i < len(rv) else rv[0])
+                    lti = float(lt[i] if i < len(lt) else lt[0])
+                    lvi = float(lv[i] if i < len(lv) else lv[0])
+                    # Solve cubic Bezier time parameter s in [0,1] for target time t
+                    x0, x1, x2, x3 = t0, t0 + rti, t1 + lti, t1
+                    y0, y1, y2, y3 = v0[i], v0[i] + rvi, v1[i] + lvi, v1[i]
+                    lo, hi = 0.0, 1.0
+                    for _ in range(14):
+                        s = 0.5 * (lo + hi)
+                        om = 1.0 - s
+                        xs = om*om*om*x0 + 3*om*om*s*x1 + 3*om*s*s*x2 + s*s*s*x3
+                        if xs < t:
+                            lo = s
+                        else:
+                            hi = s
+                    s = 0.5 * (lo + hi)
+                    om = 1.0 - s
+                    out.append(om*om*om*y0 + 3*om*om*s*y1 + 3*om*s*s*y2 + s*s*s*y3)
+                return out
+            return [v0[i] + (v1[i] - v0[i]) * u for i in range(3)]
+    return list(default)
+
+
 def build_group_pose_transforms():
-    """Optionally evaluate hierarchical bone rotation pose from a named animation at `pose_time`."""
+    """Evaluate hierarchical bone scale/rotation/position transforms from static bind group rotations plus optional named animation at `pose_time`."""
     el_chain = {}
-    if not pose_anim:
-        return el_chain
-    anim = next((a for a in doc.get("animations", []) if a.get("name") == pose_anim), None)
-    if not anim:
-        return el_chain
-    animators = anim.get("animators", {})
-    bone_rots = {}
-    for g_uid, anim_data in animators.items():
-        kfs = sorted(anim_data.get("keyframes", []), key=lambda k: float(k.get("time", 0.0)))
-        if not kfs:
-            continue
-        # Step/linear interpolation at pose_time
-        rot = [0.0, 0.0, 0.0]
-        for idx, kf in enumerate(kfs):
-            t0 = float(kf["time"])
-            dp0 = kf["data_points"][0]
-            r0 = [float(dp0["x"]), float(dp0["y"]), float(dp0["z"])]
-            if pose_time <= t0 or idx == len(kfs) - 1:
-                rot = r0
-                break
-            t1 = float(kfs[idx + 1]["time"])
-            if pose_time <= t1:
-                dp1 = kfs[idx + 1]["data_points"][0]
-                r1 = [float(dp1["x"]), float(dp1["y"]), float(dp1["z"])]
-                alpha = (pose_time - t0) / max(1e-6, t1 - t0)
-                rot = [r0[i] + (r1[i] - r0[i]) * alpha for i in range(3)]
-                break
-        bone_rots[g_uid] = rot
+    # Build BB5 top-level groups lookup for accurate origins and bind rotations
+    g_lookup = {g.get("uuid", ""): g for g in doc.get("groups", []) if isinstance(g, dict) and g.get("uuid")}
+    bone_xforms = {}
+    if pose_anim:
+        anim = next((a for a in doc.get("animations", []) if a.get("name") == pose_anim), None)
+        if anim:
+            animators = anim.get("animators", {})
+            for g_uid, anim_data in animators.items():
+                by_ch = {"rotation": [], "position": [], "scale": []}
+                for kf in anim_data.get("keyframes", []):
+                    ch = kf.get("channel", "rotation")
+                    if ch in by_ch:
+                        by_ch[ch].append(kf)
+                rot = _eval_channel(by_ch["rotation"], pose_time, (0.0, 0.0, 0.0))
+                pos = _eval_channel(by_ch["position"], pose_time, (0.0, 0.0, 0.0))
+                scl = _eval_channel(by_ch["scale"], pose_time, (1.0, 1.0, 1.0))
+                bone_xforms[g_uid] = (rot, pos, scl)
 
     def walk(nodes, chain):
         for n in nodes:
@@ -297,11 +349,17 @@ def build_group_pose_transforms():
                 el_chain[n] = list(chain)
             elif isinstance(n, dict):
                 g_uid = n.get("uuid", "")
-                orig = [float(x) for x in n.get("origin", [0, 0, 0])]
-                b_rot = bone_rots.get(g_uid, [0.0, 0.0, 0.0])
+                g_meta = g_lookup.get(g_uid, n)
+                orig = [float(x) for x in n.get("origin", g_meta.get("origin", [0, 0, 0]))]
+                r0 = [float(x) for x in n.get("rotation", g_meta.get("rotation", [0.0, 0.0, 0.0]))]
+                b_rot, b_pos, b_scl = bone_xforms.get(g_uid, ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [1.0, 1.0, 1.0]))
+                eff_rot = [r0[0] + b_rot[0], r0[1] + b_rot[1], r0[2] + b_rot[2]]
                 next_chain = list(chain)
-                if any(abs(v) > 1e-4 for v in b_rot):
-                    next_chain.append((orig, euler_zyx_mat(b_rot)))
+                has_rot = any(abs(v) > 1e-4 for v in eff_rot)
+                has_pos = any(abs(v) > 1e-4 for v in b_pos)
+                has_scl = any(abs(v - 1.0) > 1e-4 for v in b_scl)
+                if has_rot or has_pos or has_scl:
+                    next_chain.append((orig, euler_zyx_mat(eff_rot), b_pos, b_scl))
                 walk(n.get("children", []), next_chain)
 
     walk(doc.get("outliner", []), [])
@@ -328,6 +386,9 @@ def build_asset_mesh(name, mat, x_offset=0.0, name_filter=None):
         M = euler_zyx_mat(rot)
         dims = [abs(to[i] - fr[i]) for i in range(3)]
         pose_chain = EL_POSE_CHAINS.get(el.get("uuid", ""), [])
+        # Skip elements hidden by an ancestor bone scaled to ~0 (e.g., depleted_stub)
+        if any(max(abs(g_scl[0]), abs(g_scl[1]), abs(g_scl[2])) < 1e-4 for _, _, _, g_scl in pose_chain):
+            continue
         corners = {}
         for ix in (0, 1):
             for iy in (0, 1):
@@ -336,11 +397,11 @@ def build_asset_mesh(name, mat, x_offset=0.0, name_filter=None):
                     rel = (p[0] - orig[0], p[1] - orig[1], p[2] - orig[2])
                     rw = mat_vec(M, rel)
                     wb = (rw[0] + orig[0], rw[1] + orig[1], rw[2] + orig[2])
-                    # Apply child-to-root hierarchical bone pose transforms if requested
-                    for g_orig, gM in reversed(pose_chain):
-                        g_rel = (wb[0] - g_orig[0], wb[1] - g_orig[1], wb[2] - g_orig[2])
+                    # Apply child-to-root hierarchical bone pose transforms (Scale -> Rotate -> Translate)
+                    for g_orig, gM, g_pos, g_scl in reversed(pose_chain):
+                        g_rel = ((wb[0] - g_orig[0]) * g_scl[0], (wb[1] - g_orig[1]) * g_scl[1], (wb[2] - g_orig[2]) * g_scl[2])
                         grw = mat_vec(gM, g_rel)
-                        wb = (grw[0] + g_orig[0], grw[1] + g_orig[1], grw[2] + g_orig[2])
+                        wb = (grw[0] + g_orig[0] + g_pos[0], grw[1] + g_orig[1] + g_pos[1], grw[2] + g_orig[2] + g_pos[2])
                     bl = bb_to_bl(wb)
                     corners[(ix, iy, iz)] = (bl[0] + x_offset, bl[1], bl[2])
                     all_pts.append(corners[(ix, iy, iz)])
@@ -425,8 +486,10 @@ if render_mode in ("dual", "labpbr"):
     unlit_mat = make_unlit_mat()
     build_asset_mesh("Asset_Unlit", unlit_mat, x_offset=unlit_offset)
 
-# Ground pedestal plane at z = min(zs) - 0.002 (just under feet)
-bpy.ops.mesh.primitive_plane_add(size=span * 6.0, location=(cx, cy, min(zs) - 0.002))
+# Ground pedestal plane: fixed at world z = 0 for posed animations (exposes true jump air-gap & floor clipping),
+# or min(zs) - 0.002 for static rest renders.
+ground_z = -0.002 if pose_anim else (min(zs) - 0.002)
+bpy.ops.mesh.primitive_plane_add(size=span * 6.0, location=(cx, cy, ground_z))
 ground = bpy.context.active_object
 gmat = bpy.data.materials.new("GroundMat")
 gmat.use_nodes = True

@@ -2,18 +2,26 @@
 # Turnkey AWS g7e.4xlarge / g7e.2xlarge (RTX PRO 6000 Blackwell 96GB) Spot Runner
 # Usage (on the EC2 instance inside tmux, with HF_TOKEN exported in shell env — NEVER in user-data!):
 #   export HF_TOKEN="hf_..."
-#   bash run_aws_g7e_spot.sh [v4_1|v4.1]
+#   bash run_aws_g7e_spot.sh [v4_2|v4.2|v4_1|v4.1]
 set -euo pipefail
 
-VERSION="v4_1"
-case "${1:-$VERSION}" in
-  v4_1|v4.1|4.1|4_1) ;;
-  *) echo "ERROR: This launcher requires v4.1." >&2; exit 1 ;;
+RAW_VER="${1:-v4_2}"
+case "$RAW_VER" in
+  v4_2|v4.2|4.2|4_2)
+    VERSION="v4_2"
+    REPO_VER="v4.2"
+    ;;
+  v4_1|v4.1|4.1|4_1)
+    VERSION="v4_1"
+    REPO_VER="v4.1"
+    ;;
+  *) echo "ERROR: Supported versions are v4.2 (default) or v4.1." >&2; exit 1 ;;
 esac
-REPO_VER="v4.1"
 DATASET_REPO="TassP0lar/wildsbound-mc3d-dataset-${REPO_VER}"
 TAR_NAME="wildsbound_mc3d_colab_pack_${VERSION}.tar.gz"
 OUTPUT_LORA_REPO="TassP0lar/muse-glimmer-1.5-mc3d-${REPO_VER}-lora"
+MANIFEST_NAME="dataset_manifest_${VERSION}.json"
+RLVR_NAME="rlvr_prompts_${VERSION}.jsonl"
 
 echo "[Config] VERSION=${VERSION} | DATASET_REPO=${DATASET_REPO} | TAR_NAME=${TAR_NAME} | OUTPUT_LORA_REPO=${OUTPUT_LORA_REPO}"
 
@@ -139,21 +147,24 @@ print(f"[Env] PyTorch={torch.__version__} CUDA={torch.version.cuda} sm={cap[0]}{
 print(f"[Env] Transformers={transformers.__version__} PEFT={peft.__version__}")
 PY
 
-# 3. Resolve only the v4.1 pack. Stage 1 verifies hashes and counts before model download.
+# 3. Resolve the requested version pack. Stage 1 verifies hashes and counts before model download.
 PKG="$WORK_ROOT/packs/$VERSION"
-python3 - "$PKG" "$DATASET_REPO" "$TAR_NAME" "$OUTPUT_LORA_REPO" <<'PY'
+python3 - "$PKG" "$DATASET_REPO" "$TAR_NAME" "$OUTPUT_LORA_REPO" "$VERSION" "$REPO_VER" "$MANIFEST_NAME" "$RLVR_NAME" <<'PY'
 import json, os, sys, tarfile, tempfile
 from pathlib import Path
 from huggingface_hub import HfApi, hf_hub_download
 
+VERSION, REPO_VER, MANIFEST_NAME, RLVR_NAME = sys.argv[5], sys.argv[6], sys.argv[7], sys.argv[8]
+EXPECTED_VERSIONS = {VERSION, REPO_VER, VERSION.lstrip("v"), REPO_VER.lstrip("v")}
+
 def check_package(root):
     data = root / "data"
-    manifest = json.loads((data / "dataset_manifest_v4_1.json").read_text(encoding="utf-8"))
+    manifest = json.loads((data / MANIFEST_NAME).read_text(encoding="utf-8"))
     versions = [manifest[k] for k in ("version", "version_tag") if k in manifest]
-    if not versions or any(v not in ("v4_1", "v4.1", "4.1", "4_1") for v in versions):
-        raise ValueError(f"Expected a v4.1 dataset manifest under {data}, found {versions}")
+    if not versions or any(v not in EXPECTED_VERSIONS for v in versions):
+        raise ValueError(f"Expected a {REPO_VER} dataset manifest under {data}, found {versions}")
     declared = {name.removeprefix("data/") for name in (*manifest.get("files", {}), *manifest.get("sha256", {}))}
-    inputs = {"train_sft.jsonl", "val_sft.jsonl", "train_dpo.jsonl", "val_dpo.jsonl", "rlvr_prompts_v4_1.jsonl"}
+    inputs = {"train_sft.jsonl", "val_sft.jsonl", "train_dpo.jsonl", "val_dpo.jsonl", RLVR_NAME}
     if not inputs <= declared:
         raise ValueError(f"Missing manifest entries: {sorted(inputs - declared)}")
     for name in inputs | {"blind_exam_10.jsonl", "blind_spatial_exam.jsonl", "blind_spatial_exam_key.jsonl"}:
@@ -175,9 +186,9 @@ def prepare_package(cache, repo, filename):
     with tempfile.TemporaryDirectory(dir=cache.parent) as tmp:
         with tarfile.open(archive, "r:gz") as tf:
             tf.extractall(tmp, filter="data")
-        roots = [p.parent.parent for p in Path(tmp).glob("*/data/dataset_manifest_v4_1.json")]
+        roots = [p.parent.parent for p in Path(tmp).glob(f"*/data/{MANIFEST_NAME}")]
         if len(roots) != 1:
-            raise ValueError(f"Expected one v4.1 package root in {filename}")
+            raise ValueError(f"Expected one {REPO_VER} package root in {filename}")
         check_package(roots[0])
         roots[0].rename(cache)
     return cache
@@ -242,7 +253,7 @@ python3 "$PKG/colab/train_stage1_5_dpo_pro6000.py" \
 echo "=== [STAGE 1] Multimodal BF16 LoRA SFT (Q6 Art Recipe) ==="
 python3 "$PKG/colab/train_stage1_sft_pro6000.py" \
   --data-dir "$PKG/data" \
-  --manifest-json "$PKG/data/dataset_manifest_v4_1.json" \
+  --manifest-json "$PKG/data/$MANIFEST_NAME" \
   --sampling-mode weighted_replace \
   --output-dir "$OUT/stage1_sft" \
   --model-cache "$CACHE" \
@@ -273,8 +284,8 @@ python3 "$PKG/colab/train_stage1_5_dpo_pro6000.py" \
 upload_folder_hf "$OUT/stage1_5_dpo/final_adapter" "stage1_5_dpo_adapter" "Stage 1.5 Mixed Multimodal+Hardcase DPO (${REPO_VER})"
 upload_file_hf "$OUT/stage1_5_dpo/dpo_metrics.jsonl" "stage1_5_dpo_metrics.jsonl" "Stage 1.5 DPO metrics (${REPO_VER})"
 
-# 7. Stage 2: calibration run on the verified v4.1 prompt pool.
-RLVR_JSONL="$PKG/data/rlvr_prompts_v4_1.jsonl"
+# 7. Stage 2: calibration run on the verified RLVR prompt pool.
+RLVR_JSONL="$PKG/data/$RLVR_NAME"
 [[ -s "$RLVR_JSONL" ]] || { echo "ERROR: Missing or empty $RLVR_JSONL" >&2; exit 1; }
 
 echo "=== [STAGE 2] RLVR v5.1 GRPO ($RLVR_JSONL) ==="

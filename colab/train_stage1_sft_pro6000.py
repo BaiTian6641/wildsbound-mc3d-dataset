@@ -50,8 +50,9 @@ def verify_manifest(data_dir: Path, manifest_path: Path) -> None:
     """
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     versions = [manifest[k] for k in ("version", "version_tag") if k in manifest]
-    if not versions or any(v not in ("v4_1", "v4.1", "4.1", "4_1") for v in versions):
-        raise ValueError(f"{manifest_path}: expected v4.1, found {versions}")
+    allowed_versions = ("v4_1", "v4.1", "4.1", "4_1", "v4_2", "v4.2", "4.2", "4_2")
+    if not versions or any(v not in allowed_versions for v in versions):
+        raise ValueError(f"{manifest_path}: expected v4.1 or v4.2, found {versions}")
     files = manifest.get("files", {})
     hashes = manifest.get("sha256", {})
     counts = manifest.get("counts", {})
@@ -602,7 +603,7 @@ def _estimate_record_tokens(rec: dict[str, Any]) -> int:
 def main() -> None:
     ap = argparse.ArgumentParser(description="Stage 1 High-Capacity BF16 LoRA SFT on Colab RTX PRO 6000 (96GB).")
     ap.add_argument("--data-dir", type=Path, required=True, help="Path to wildsbound_mc3d/data directory")
-    ap.add_argument("--manifest-json", type=Path, help="Require this manifest (default: auto-check dataset_manifest_v4_1.json in data-dir)")
+    ap.add_argument("--manifest-json", type=Path, help="Require this manifest (default: auto-check dataset_manifest_v4_2.json then v4_1 in data-dir)")
     ap.add_argument("--output-dir", type=Path, default=Path("/content/outputs/mc3d-sft-r64"))
     ap.add_argument("--model-repo", type=str, default=DEFAULT_BASE_REPO)
     ap.add_argument("--subfolder", type=str, default=DEFAULT_SUBFOLDER)
@@ -631,7 +632,12 @@ def main() -> None:
     torch.backends.cudnn.allow_tf32 = True
 
     # Fail-fast dataset & image pre-flight BEFORE downloading 60GB BF16 weights
-    manifest = args.manifest_json or args.data_dir / "dataset_manifest_v4_1.json"
+    if args.manifest_json is not None:
+        manifest = args.manifest_json
+    elif (args.data_dir / "dataset_manifest_v4_2.json").exists():
+        manifest = args.data_dir / "dataset_manifest_v4_2.json"
+    else:
+        manifest = args.data_dir / "dataset_manifest_v4_1.json"
     if args.manifest_json is not None or manifest.exists():
         verify_manifest(args.data_dir, manifest)
     else:
