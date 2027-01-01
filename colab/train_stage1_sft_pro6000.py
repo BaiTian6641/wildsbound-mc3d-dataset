@@ -50,9 +50,9 @@ def verify_manifest(data_dir: Path, manifest_path: Path) -> None:
     """
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     versions = [manifest[k] for k in ("version", "version_tag") if k in manifest]
-    allowed_versions = ("v4_1", "v4.1", "4.1", "4_1", "v4_2", "v4.2", "4.2", "4_2")
+    allowed_versions = ("v4_1", "v4.1", "4.1", "4_1", "v4_2", "v4.2", "4.2", "4_2", "v4_3", "v4.3", "4.3", "4_3")
     if not versions or any(v not in allowed_versions for v in versions):
-        raise ValueError(f"{manifest_path}: expected v4.1 or v4.2, found {versions}")
+        raise ValueError(f"{manifest_path}: expected v4.1, v4.2, or v4.3, found {versions}")
     files = manifest.get("files", {})
     hashes = manifest.get("sha256", {})
     counts = manifest.get("counts", {})
