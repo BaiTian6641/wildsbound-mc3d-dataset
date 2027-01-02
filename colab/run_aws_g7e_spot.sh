@@ -227,6 +227,11 @@ if readme.is_file():
         txt,
     )
     fixed = re.sub(
+        r'(?m)^(\s*-\s*base_model:adapter:)(/.*)$',
+        r'\1nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink',
+        fixed,
+    )
+    fixed = re.sub(
         r'(?m)^(\s*-\s*)(/.*nerkyor__Muse-Glimmer[^\n]*)$',
         r'\1nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink',
         fixed,
