@@ -1,7 +1,7 @@
 {
   "version": "v4.4",
   "version_tag": "v4_4",
-  "created_utc": "2027-01-02T09:58:51Z",
+  "created_utc": "2027-01-02T10:40:35Z",
   "cross_stage_zero_asset_leak": true,
   "shared_train_val_images": 0,
   "dpo_length_baseline": {
@@ -64,7 +64,7 @@
       "count": 96
     },
     "dataset_report_v4_4.json": {
-      "sha256": "93631a7a9597fdb08c622bc0aa1f5e0b6c38f6718daeb6ff21352abfe1d87d79",
+      "sha256": "322ad89bdaa7bb48e9573db264f3fdb02d8dd3a766a039fd594473852f8844a1",
       "bytes": 8167
     }
   },
@@ -78,7 +78,7 @@
     "blind_exam_10.jsonl": "d21e543ca66ba29220428f9ec4457366d5444e6cfb6a75fcd24e047f50a1567a",
     "blind_spatial_exam.jsonl": "4d82dca215db3815f74c189e8299b12de7fbde5aaf77bce14df825bcf49838df",
     "blind_spatial_exam_key.jsonl": "00ee73cae68b1aed168e77a0faefc54cad38fddf2532068318e54ac7293bc091",
-    "dataset_report_v4_4.json": "93631a7a9597fdb08c622bc0aa1f5e0b6c38f6718daeb6ff21352abfe1d87d79"
+    "dataset_report_v4_4.json": "322ad89bdaa7bb48e9573db264f3fdb02d8dd3a766a039fd594473852f8844a1"
   },
   "counts": {
     "train_sft.jsonl": 962,

@@ -75,12 +75,31 @@ SYSTEM_RLVR_SPATIAL = (
     "严格按题面格式在最后输出单行合法 JSON：{\"id\": \"...\", \"answer\": ...}；信息不足返回 \"unknown\"。"
 )
 
+SYSTEM_RLVR_KINEMATICS = (
+    "你是 Wildsbound 大型复杂 Boss 生物力学与运动学动画专家。"
+    "优先调用洁净室 `mc_kinematics.py` 原语（`traveling_wave` 严格头向尾负相移、`euler_unwrap_keyframes` 最短弧 `<85°`、"
+    "`solve_planted_root_y` 指定承重脚骨接地、`stagger_chain_timestamps` 链式帧错峰、`check_wing_quad_ratios`、"
+    "`build_tapered_spike_cluster`），保证 24fps 稀疏可编辑曲线（`<5%` linear）与零非根位移轨。"
+    "输出唯一一个可直接运行的完整 Python 脚本（单个 ```python ... ``` 块）。"
+)
+
+SYSTEM_RLVR_PIXEL_GRID = (
+    "你是 Minecraft JAPPA × MC Dungeons × Cobblemon 首席 2D 像素画师。"
+    "严禁调用 `PIL.ImageDraw` 椭圆/矩形/多边形或 `sin/cos` 程序化噪点函数画糊成一团的图标！"
+    "直接在 16×16 像素网格中规划清晰剪影与暖亮冷暗 OKLab 色板（`'.'` 透明，零死黑死白、零 1px 孤立飞点），"
+    "严格输出一个包含 `palette` 与 `rows` 的 JSON 代码块（单个 ```json ... ``` 块）。"
+)
+
 
 def select_system_prompt(item: dict[str, Any]) -> str:
     verifier = item.get("verifier") or "bbmodel_labpbr_single_asset"
     route = item.get("route") or ""
     if verifier == "mc_spatial_exact":
         return SYSTEM_RLVR_SPATIAL
+    if verifier == "mc_kinematics_code_gate":
+        return SYSTEM_RLVR_KINEMATICS
+    if verifier == "mc_pixel_grid_matrix":
+        return SYSTEM_RLVR_PIXEL_GRID
     if verifier.startswith("verify_") or route == "track_g_code_gate":
         return SYSTEM_RLVR_TRACK_G
     if route in ("route_b_mc3d_craft", "route_b_mc3d_craft_v3", "route_b_mc3d_craft_v35", "route_b_mc3d_craft_v36"):
@@ -98,12 +117,79 @@ def compute_completion_logprobs(
 
 
 def rollout_limit(item: dict[str, Any], args: argparse.Namespace) -> int:
+    verifier = item.get("verifier") or ""
     route = item.get("route") or ""
+    if verifier == "mc_pixel_grid_matrix":
+        return min(args.max_new_tokens, 2048)
+    if verifier == "mc_kinematics_code_gate":
+        return min(args.max_new_tokens, 3072)
+    if verifier == "mc_spatial_exact":
+        return min(args.max_new_tokens, 1536)
     if route == "route_a_astra_opus_standalone":
         return max(args.max_new_tokens, args.max_new_tokens_route_a)
     if route.startswith("route_b_"):
         return args.max_new_tokens_route_b
     return args.max_new_tokens
+
+
+def build_prompt_schedule(
+    prompts: list[dict[str, Any]],
+    steps: int,
+    rng: random.Random,
+    exclude_routes: set[str],
+    stratified: bool,
+) -> list[dict[str, Any]]:
+    """Filter low-yield routes (e.g., 0%-hit monolithic Route A) and optionally stratify across verifiers."""
+    filtered = [p for p in prompts if (p.get("route") or "") not in exclude_routes]
+    if not filtered:
+        raise RuntimeError(f"All prompts excluded by exclude_routes={sorted(exclude_routes)}")
+    if not stratified:
+        out: list[dict[str, Any]] = []
+        pool = list(filtered)
+        while len(out) < steps:
+            rng.shuffle(pool)
+            out.extend(pool)
+        return out[:steps]
+
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for p in filtered:
+        v = p.get("verifier") or "bbmodel_labpbr_single_asset"
+        if v.startswith("verify_") or p.get("route") == "track_g_code_gate":
+            key = "track_g_code_gate"
+        else:
+            key = v
+        buckets.setdefault(key, []).append(p)
+    for arr in buckets.values():
+        rng.shuffle(arr)
+
+    # Balanced high-yield mix for v4.4: 55% 3D Route-B, 17.5% Kinematics, 17.5% Pixel-Grid, 10% Spatial/Track-G
+    weights = {
+        "bbmodel_labpbr_single_asset": 0.55,
+        "mc_kinematics_code_gate": 0.175,
+        "mc_pixel_grid_matrix": 0.175,
+        "mc_spatial_exact": 0.05,
+        "track_g_code_gate": 0.05,
+    }
+    active_keys = [k for k in weights if k in buckets]
+    if not active_keys:
+        active_keys = sorted(buckets.keys())
+    w_sum = sum(weights.get(k, 0.1) for k in active_keys)
+    cursors = {k: 0 for k in active_keys}
+    quotas = {k: max(1, int(round(steps * weights.get(k, 0.1) / w_sum))) for k in active_keys}
+    schedule: list[dict[str, Any]] = []
+    for k in active_keys:
+        arr = buckets[k]
+        for _ in range(quotas[k]):
+            schedule.append(arr[cursors[k] % len(arr)])
+            cursors[k] += 1
+    rng.shuffle(schedule)
+    # Trim or pad to exact `steps`
+    while len(schedule) < steps:
+        k = active_keys[len(schedule) % len(active_keys)]
+        arr = buckets[k]
+        schedule.append(arr[cursors[k] % len(arr)])
+        cursors[k] += 1
+    return schedule[:steps]
 
 
 def save_adapter(model: Any, processor: Any, path: Path) -> None:
@@ -163,6 +249,8 @@ def main() -> None:
     ap.add_argument("--clip-eps", type=float, default=0.2)
     ap.add_argument("--save-every", type=int, default=20)
     ap.add_argument("--reasoning-effort", type=str, default="medium", choices=["low", "medium", "high", "xhigh"])
+    ap.add_argument("--exclude-routes", type=str, default="", help="Comma-separated routes to skip (e.g. route_a_astra_opus_standalone)")
+    ap.add_argument("--stratified-sampling", action="store_true", help="Stratify GRPO steps across 3D Route-B, mc_kinematics, mc_pixel_grid, spatial & Track G")
     ap.add_argument("--save-merged-bf16", action="store_true", help="Also export merged BF16 ready for .basalt quantization")
     ap.add_argument("--seed", type=int, default=20261230)
     args = ap.parse_args()
@@ -233,12 +321,15 @@ def main() -> None:
     log_path = args.output_dir / "grpo_metrics.jsonl"
     pool = ThreadPoolExecutor(max_workers=min(args.group_size, 4))
 
-    print(f"[GRPO] Starting {args.steps} steps | G={args.group_size} | lr={args.lr} | beta_kl={args.beta_kl}")
+    exclude_routes = {r.strip() for r in (args.exclude_routes or "").split(",") if r.strip()}
+    schedule = build_prompt_schedule(prompts, args.steps, rng, exclude_routes, args.stratified_sampling)
+    print(
+        f"[GRPO] Starting {args.steps} steps | G={args.group_size} | lr={args.lr} | beta_kl={args.beta_kl} "
+        f"| excluded={sorted(exclude_routes)} | stratified={args.stratified_sampling}"
+    )
     for step in range(1, args.steps + 1):
         t0 = time.time()
-        if (step - 1) % len(prompts) == 0:
-            rng.shuffle(prompts)
-        item = prompts[(step - 1) % len(prompts)]
+        item = schedule[step - 1]
         token_limit = rollout_limit(item, args)
 
         msgs = [

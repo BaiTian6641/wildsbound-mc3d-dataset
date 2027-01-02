@@ -332,7 +332,12 @@ RLVR_JSONL="$PKG/data/$RLVR_NAME"
 if [[ -s "$OUT/stage2_grpo/final_adapter/adapter_model.safetensors" ]]; then
   echo "=== [STAGE 2] Reusing existing $OUT/stage2_grpo/final_adapter ==="
 else
-  echo "=== [STAGE 2] RLVR v5.3 GRPO ($RLVR_JSONL) ==="
+  GRPO_EXTRA_ARGS=()
+  if [[ "$VERSION" == "v4_4" ]]; then
+    # v4.4: skip 0%-hit monolithic Route A (saves ~3.5h Spot idle) and stratify across Route-B + mc_kinematics + mc_pixel_grid
+    GRPO_EXTRA_ARGS=(--exclude-routes route_a_astra_opus_standalone --stratified-sampling)
+  fi
+  echo "=== [STAGE 2] RLVR GRPO ($RLVR_JSONL) ${GRPO_EXTRA_ARGS[*]:-} ==="
   python3 "$PKG/colab/train_stage2_grpo_pro6000.py" \
     --prompts-jsonl "$RLVR_JSONL" \
     --init-adapter "$OUT/stage1_5_dpo/final_adapter" \
@@ -348,6 +353,7 @@ else
     --beta-kl 0.008 \
     --save-every 20 \
     --reasoning-effort low \
+    "${GRPO_EXTRA_ARGS[@]}" \
     --save-merged-bf16
 fi
 
