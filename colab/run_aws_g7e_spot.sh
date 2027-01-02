@@ -213,8 +213,28 @@ upload_folder_hf() {
   local remote_sub="$2"
   local msg="$3"
   python3 - <<PY
-import os
+import os, re
+from pathlib import Path
 from huggingface_hub import HfApi
+
+# Sanitize PEFT auto-generated README.md YAML so HF /api/validate-yaml never rejects local cache paths as base_model
+readme = Path("${local_dir}") / "README.md"
+if readme.is_file():
+    txt = readme.read_text(encoding="utf-8", errors="ignore")
+    fixed = re.sub(
+        r'(?m)^(\s*base_model:\s*)(/.*|["\']/.*["\'])\s*$',
+        r'\1nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink',
+        txt,
+    )
+    fixed = re.sub(
+        r'(?m)^(\s*-\s*)(/.*nerkyor__Muse-Glimmer[^\n]*)$',
+        r'\1nerkyor/Muse-Glimmer-1.5-30B-Coder393-EfficientThink',
+        fixed,
+    )
+    if fixed != txt:
+        readme.write_text(fixed, encoding="utf-8")
+        print(f"[HF Backup] Sanitized local base_model path in {readme}")
+
 HfApi(token=os.environ["HF_TOKEN"]).upload_folder(
     folder_path="${local_dir}",
     path_in_repo="${remote_sub}",
@@ -254,37 +274,45 @@ python3 "$PKG/colab/train_stage1_5_dpo_pro6000.py" \
   --selftest
 
 # 5. Stage 1: Q6 Specialized Art Model Multimodal BF16 LoRA SFT (20K ctx, Vision Top-6 r=16 + Projector/LLM r=64)
-echo "=== [STAGE 1] Multimodal BF16 LoRA SFT (Q6 Art Recipe) ==="
-python3 "$PKG/colab/train_stage1_sft_pro6000.py" \
-  --data-dir "$PKG/data" \
-  --manifest-json "$PKG/data/$MANIFEST_NAME" \
-  --sampling-mode weighted_replace \
-  --output-dir "$OUT/stage1_sft" \
-  --model-cache "$CACHE" \
-  --max-seq-len 20480 \
-  --epochs 2.0 \
-  --lr 2e-5 \
-  --lora-r 64 \
-  --lora-alpha 128 \
-  --vision-lora-top-k 6 \
-  --vision-lora-r 16 \
-  --grad-accum 16 \
-  --reasoning-effort medium
+if [[ -s "$OUT/stage1_sft/final_adapter/adapter_model.safetensors" ]]; then
+  echo "=== [STAGE 1] Reusing existing $OUT/stage1_sft/final_adapter ==="
+else
+  echo "=== [STAGE 1] Multimodal BF16 LoRA SFT (Q6 Art Recipe) ==="
+  python3 "$PKG/colab/train_stage1_sft_pro6000.py" \
+    --data-dir "$PKG/data" \
+    --manifest-json "$PKG/data/$MANIFEST_NAME" \
+    --sampling-mode weighted_replace \
+    --output-dir "$OUT/stage1_sft" \
+    --model-cache "$CACHE" \
+    --max-seq-len 20480 \
+    --epochs 2.0 \
+    --lr 2e-5 \
+    --lora-r 64 \
+    --lora-alpha 128 \
+    --vision-lora-top-k 6 \
+    --vision-lora-r 16 \
+    --grad-accum 16 \
+    --reasoning-effort medium
+fi
 upload_folder_hf "$OUT/stage1_sft/final_adapter" "stage1_sft_adapter" "Stage 1 SFT Q6 recipe (${REPO_VER})"
 
 # 6. Stage 1.5: Mixed Multimodal + Hardcase Visual DPO (exact Stage-1 ref_logp precompute, RPO-stabilized)
-echo "=== [STAGE 1.5] Mixed Multimodal + Hardcase Visual DPO ==="
-python3 "$PKG/colab/train_stage1_5_dpo_pro6000.py" \
-  --data-dir "$PKG/data" \
-  --sft-adapter "$OUT/stage1_sft/final_adapter" \
-  --output-dir "$OUT/stage1_5_dpo" \
-  --model-cache "$CACHE" \
-  --epochs 1 \
-  --lr 4e-6 \
-  --beta 0.10 \
-  --sft-alpha 0.15 \
-  --grad-accum 8 \
-  --reasoning-effort medium
+if [[ -s "$OUT/stage1_5_dpo/final_adapter/adapter_model.safetensors" ]]; then
+  echo "=== [STAGE 1.5] Reusing existing $OUT/stage1_5_dpo/final_adapter ==="
+else
+  echo "=== [STAGE 1.5] Mixed Multimodal + Hardcase Visual DPO ==="
+  python3 "$PKG/colab/train_stage1_5_dpo_pro6000.py" \
+    --data-dir "$PKG/data" \
+    --sft-adapter "$OUT/stage1_sft/final_adapter" \
+    --output-dir "$OUT/stage1_5_dpo" \
+    --model-cache "$CACHE" \
+    --epochs 1 \
+    --lr 4e-6 \
+    --beta 0.10 \
+    --sft-alpha 0.15 \
+    --grad-accum 8 \
+    --reasoning-effort medium
+fi
 upload_folder_hf "$OUT/stage1_5_dpo/final_adapter" "stage1_5_dpo_adapter" "Stage 1.5 Mixed Multimodal+Hardcase DPO (${REPO_VER})"
 upload_file_hf "$OUT/stage1_5_dpo/dpo_metrics.jsonl" "stage1_5_dpo_metrics.jsonl" "Stage 1.5 DPO metrics (${REPO_VER})"
 
@@ -292,23 +320,27 @@ upload_file_hf "$OUT/stage1_5_dpo/dpo_metrics.jsonl" "stage1_5_dpo_metrics.jsonl
 RLVR_JSONL="$PKG/data/$RLVR_NAME"
 [[ -s "$RLVR_JSONL" ]] || { echo "ERROR: Missing or empty $RLVR_JSONL" >&2; exit 1; }
 
-echo "=== [STAGE 2] RLVR v5.1 GRPO ($RLVR_JSONL) ==="
-python3 "$PKG/colab/train_stage2_grpo_pro6000.py" \
-  --prompts-jsonl "$RLVR_JSONL" \
-  --init-adapter "$OUT/stage1_5_dpo/final_adapter" \
-  --output-dir "$OUT/stage2_grpo" \
-  --model-cache "$CACHE" \
-  --steps 40 \
-  --group-size 4 \
-  --max-new-tokens 5120 \
-  --max-new-tokens-route-a 8192 \
-  --max-new-tokens-route-b 5120 \
-  --kl-ref-mode base_model \
-  --lr 1.5e-6 \
-  --beta-kl 0.008 \
-  --save-every 20 \
-  --reasoning-effort low \
-  --save-merged-bf16
+if [[ -s "$OUT/stage2_grpo/final_adapter/adapter_model.safetensors" ]]; then
+  echo "=== [STAGE 2] Reusing existing $OUT/stage2_grpo/final_adapter ==="
+else
+  echo "=== [STAGE 2] RLVR v5.3 GRPO ($RLVR_JSONL) ==="
+  python3 "$PKG/colab/train_stage2_grpo_pro6000.py" \
+    --prompts-jsonl "$RLVR_JSONL" \
+    --init-adapter "$OUT/stage1_5_dpo/final_adapter" \
+    --output-dir "$OUT/stage2_grpo" \
+    --model-cache "$CACHE" \
+    --steps 40 \
+    --group-size 4 \
+    --max-new-tokens 5120 \
+    --max-new-tokens-route-a 8192 \
+    --max-new-tokens-route-b 5120 \
+    --kl-ref-mode base_model \
+    --lr 1.5e-6 \
+    --beta-kl 0.008 \
+    --save-every 20 \
+    --reasoning-effort low \
+    --save-merged-bf16
+fi
 
 # 8. Stage 3: 3-Axis Post-Training Blind Evaluation (96q Spatial + Held-out DPO Val + 6 assets incl. regression + 4 static tasks)
 echo "=== [STAGE 3] 3-Axis Post-Training Eval ==="
