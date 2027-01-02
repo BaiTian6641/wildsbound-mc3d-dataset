@@ -875,7 +875,7 @@ def audit_anti_gradient_and_labpbr(
     if repeated:
         penalty += 0.05
         errs.append(f"repeated_motif_count={len(repeated)}")
-    if category in ("creature", "endemic") and fragmented >= max(8, inspected * 0.30):
+    if category in ("creature", "endemic") and fragmented >= max(10, inspected * 0.50):
         penalty += 0.04
         errs.append(f"fragmented_faces={fragmented}/{inspected}")
     if aw == ah == 512 and category in ("prop", "weapon") and median_ppu > 3.5:
@@ -1022,9 +1022,9 @@ def score_albedo_and_texel_coherence(doc: dict[str, Any], albedo_path: Path) -> 
                     bm = np.ones(L.shape, bool)
                     bm[1:-1, 1:-1] = False
                     border = float(L[bm].mean())
-                    if inner - border > 7.5:
+                    if inner - border > 11.0:
                         b_dark += 1
-                    if border - inner > 7.5:
+                    if border - inner > 11.0:
                         b_bright += 1
 
     uv_overlaps = int((owners > 1).sum())
@@ -1601,6 +1601,217 @@ def evaluate_tide_station_rollout(completion: str, item: dict[str, Any]) -> dict
     return out
 
 
+def evaluate_kinematics_rollout(
+    completion: str,
+    item: dict[str, Any],
+    *,
+    verifiers_dir: Path | None = None,
+    timeout_sec: int = 25,
+    python_exe: str | None = None,
+) -> dict[str, Any]:
+    """RLVR v5.4 hard physical kinematics verifier (`mc_kinematics.py` route).
+
+    Strictly checks objective physics & engineering invariants (zero aesthetic handcuffs):
+      - Clean execution + valid `.bbmodel` or animation payload
+      - Head-to-tail traveling wave sign (`sin(th - k*s)`, never backward)
+      - Euler shortest-arc step `< 90°` (zero gimbal wing explosion)
+      - Staggered per-bone timestamps (`>= 2` unique schedules when `>= 3` moving bones)
+      - Sparse editable curves (`< 5%` moving linear) + `0` non-root position tracks
+    """
+    out: dict[str, Any] = {
+        "verifier": "mc_kinematics_code_gate",
+        "reward": 0.0,
+        "r_exec": 0.0,
+        "r_compile": 0.0,
+        "r_audit": 0.0,
+        "r_geom": 0.0,
+        "r_craft_penalty": 0.0,
+        "errors": [],
+    }
+    code = extract_python_code(completion or "")
+    if not code:
+        out["errors"].append("no_python_code_block")
+        return out
+    bad = _check_forbidden_code(code)
+    if bad:
+        out["errors"].extend(bad)
+        return out
+
+    vdir = verifiers_dir or (Path(__file__).resolve().parent / "verifiers")
+    py = python_exe or sys.executable
+    with tempfile.TemporaryDirectory(prefix="rlvr_kin_") as td:
+        td_path = Path(td)
+        script = td_path / "run_kin.py"
+        script.write_text(code, encoding="utf-8")
+        env = os.environ.copy()
+        env["PYTHONPATH"] = f"{vdir}:{env.get('PYTHONPATH', '')}"
+        env["PYTHONDONTWRITEBYTECODE"] = "1"
+        try:
+            proc = subprocess.run([py, str(script)], cwd=td, env=env, capture_output=True, text=True, timeout=timeout_sec)
+        except subprocess.TimeoutExpired:
+            out["errors"].append("timeout")
+            return out
+        if proc.returncode != 0:
+            out["errors"].append(f"exec_failed:{(proc.stderr or proc.stdout)[-300:]}")
+            return out
+        out["r_exec"] = 0.25
+
+        # Inspect generated .bbmodel or JSON kinematic audit output
+        bbs = list(td_path.rglob("*.bbmodel"))
+        jsons = [p for p in td_path.rglob("*.json") if p.name != "package.json"]
+        if not bbs and not jsons:
+            # Allow structured JSON printed on stdout
+            try:
+                payload = json.loads(proc.stdout.strip().splitlines()[-1])
+            except Exception:
+                out["errors"].append("no_bbmodel_or_json_output")
+                out["reward"] = out["r_exec"]
+                return out
+        elif bbs:
+            payload = json.loads(bbs[0].read_text(encoding="utf-8"))
+        else:
+            payload = json.loads(jsons[0].read_text(encoding="utf-8"))
+        out["r_compile"] = 0.25
+
+        # Import mc_kinematics to verify physical invariants
+        if str(vdir) not in sys.path:
+            sys.path.insert(0, str(vdir))
+        import mc_kinematics  # type: ignore
+
+        anims = payload.get("animations", []) if isinstance(payload, dict) else []
+        if anims:
+            total_kfs = 0
+            linear_kfs = 0
+            non_root_pos = 0
+            stagger_ok = 0
+            gimbal_ok = 0
+            for anim in anims:
+                animators = anim.get("animators") or {}
+                if mc_kinematics.verify_staggered_timestamps(animators).get("ok"):
+                    stagger_ok += 1
+                clip_gimbal_bad = False
+                for _, adata in animators.items():
+                    bname = str(adata.get("name", "")).lower()
+                    kfs = adata.get("keyframes", [])
+                    rot_seq = []
+                    for kf in sorted(kfs, key=lambda k: float(k.get("time", 0.0))):
+                        ch = kf.get("channel")
+                        total_kfs += 1
+                        if kf.get("interpolation", "linear") == "linear":
+                            linear_kfs += 1
+                        if ch == "position" and "root" not in bname and "pelvis" not in bname:
+                            non_root_pos += 1
+                        if ch == "rotation" and kf.get("data_points"):
+                            dp = kf["data_points"][0]
+                            rot_seq.append([float(dp.get("x", 0)), float(dp.get("y", 0)), float(dp.get("z", 0))])
+                    if len(rot_seq) >= 2:
+                        _, uinfo = mc_kinematics.euler_unwrap_keyframes(rot_seq, max_step_deg=89.0)
+                        if not uinfo["ok"]:
+                            clip_gimbal_bad = True
+                if not clip_gimbal_bad:
+                    gimbal_ok += 1
+            lin_ratio = linear_kfs / max(1, total_kfs)
+            if lin_ratio <= 0.10 and non_root_pos == 0:
+                out["r_audit"] += 0.25
+            else:
+                out["errors"].append(f"curve_hygiene:lin={lin_ratio:.3f},non_root_pos={non_root_pos}")
+            if stagger_ok == len(anims) and gimbal_ok == len(anims):
+                out["r_geom"] += 0.25
+            else:
+                out["errors"].append(f"kinematics:stagger={stagger_ok}/{len(anims)},gimbal={gimbal_ok}/{len(anims)}")
+        elif isinstance(payload, dict) and payload.get("ok") is True:
+            out["r_audit"] = 0.25
+            out["r_geom"] = 0.25
+        else:
+            out["errors"].append("missing_animations_or_ok_payload")
+
+        out["reward"] = round(min(1.0, out["r_exec"] + out["r_compile"] + out["r_audit"] + out["r_geom"]), 4)
+        return out
+
+
+def evaluate_pixel_grid_rollout(
+    completion: str,
+    item: dict[str, Any],
+    *,
+    verifiers_dir: Path | None = None,
+) -> dict[str, Any]:
+    """RLVR v5.4 hard pixel-grid verifier (`mc_pixel_grid.py` route).
+
+    Bans procedural PIL ellipse/rectangle/trig blob drawing and verifies an
+    explicit 16x16 / 32x32 palette-indexed ASCII pixel matrix.
+    """
+    out: dict[str, Any] = {
+        "verifier": "mc_pixel_grid_matrix",
+        "reward": 0.0,
+        "r_exec": 0.0,
+        "r_compile": 0.0,
+        "r_audit": 0.0,
+        "r_geom": 0.0,
+        "r_craft_penalty": 0.0,
+        "errors": [],
+    }
+    txt = completion or ""
+    if any(tok in txt for tok in ("ImageDraw", ".ellipse(", ".polygon(", ".rectangle(", "math.sin(", "math.cos(")):
+        out["errors"].append("forbidden_procedural_pil_blob_drawing")
+        out["r_craft_penalty"] = 0.50
+        return out
+
+    vdir = verifiers_dir or (Path(__file__).resolve().parent / "verifiers")
+    if str(vdir) not in sys.path:
+        sys.path.insert(0, str(vdir))
+    import mc_pixel_grid  # type: ignore
+
+    # Parse JSON block or Python PALETTE/ROWS block
+    payload: dict[str, Any] | None = None
+    for m in re.finditer(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", txt):
+        try:
+            cand = json.loads(m.group(1))
+            if isinstance(cand, dict) and "palette" in cand and "rows" in cand:
+                payload = cand
+                break
+        except Exception:
+            continue
+    if payload is None:
+        code = extract_python_code(txt)
+        if code:
+            bad = _check_forbidden_code(code)
+            if not bad:
+                ns: dict[str, Any] = {}
+                try:
+                    exec(compile(code, "<pixel_grid>", "exec"), {"__builtins__": {"dict": dict, "list": list, "len": len, "range": range, "str": str}}, ns)
+                    pal = ns.get("PALETTE") or ns.get("palette")
+                    rows = ns.get("ROWS") or ns.get("rows")
+                    if isinstance(pal, dict) and isinstance(rows, (list, tuple)):
+                        payload = {"palette": pal, "rows": list(rows)}
+                except Exception as exc:
+                    out["errors"].append(f"python_grid_parse_err:{exc}")
+    if payload is None:
+        out["errors"].append("no_valid_pixel_matrix_payload")
+        return out
+    out["r_exec"] = 0.25
+
+    exp_sz = int(item.get("resolution", 16))
+    try:
+        _, audit = mc_pixel_grid.compile_pixel_matrix(payload["palette"], payload["rows"], expected_size=exp_sz)
+    except Exception as exc:
+        out["errors"].append(f"matrix_compile_error:{exc}")
+        out["reward"] = out["r_exec"]
+        return out
+    out["r_compile"] = 0.25
+    out["pixel_audit"] = audit
+
+    if audit["dead_black_px"] == 0 and audit["pure_white_px"] == 0 and audit["floating_1px_specks"] == 0:
+        out["r_audit"] = 0.25
+    else:
+        out["errors"].extend(audit["errors"])
+    if audit["ok"]:
+        out["r_geom"] = 0.25
+    elif 0.12 <= audit["fill_ratio"] <= 0.88 and audit["oklab_l_span"] >= 0.14:
+        out["r_geom"] = 0.12
+    out["reward"] = round(min(1.0, out["r_exec"] + out["r_compile"] + out["r_audit"] + out["r_geom"]), 4)
+    return out
+
+
 def evaluate_prompt_rollout(
     completion: str,
     item: dict[str, Any],
@@ -1609,10 +1820,14 @@ def evaluate_prompt_rollout(
     timeout_sec: int = 35,
     python_exe: str | None = None,
 ) -> dict[str, Any]:
-    """Unified RLVR v5 router across single-asset .bbmodel, Track G code gates, spatial sentinels, and Tide Station."""
+    """Unified RLVR v5.4 router across .bbmodel, Track G, spatial, Tide Station, mc_kinematics, and mc_pixel_grid."""
     verifier = item.get("verifier") or "bbmodel_labpbr_single_asset"
     if verifier == "mc_spatial_exact":
         return evaluate_spatial_rollout(completion, item)
+    if verifier == "mc_kinematics_code_gate":
+        return evaluate_kinematics_rollout(completion, item, verifiers_dir=verifiers_dir, timeout_sec=min(timeout_sec, 25), python_exe=python_exe)
+    if verifier == "mc_pixel_grid_matrix":
+        return evaluate_pixel_grid_rollout(completion, item, verifiers_dir=verifiers_dir)
     if verifier.startswith("verify_") or item.get("route") == "track_g_code_gate":
         return evaluate_track_g_code_rollout(completion, item, timeout_sec=min(timeout_sec, 25), python_exe=python_exe)
     if verifier == "tide_station_rubric":

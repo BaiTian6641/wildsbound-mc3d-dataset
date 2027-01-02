@@ -1,0 +1,94 @@
+{
+  "version": "v4.4",
+  "version_tag": "v4_4",
+  "created_utc": "2027-01-02T09:58:51Z",
+  "cross_stage_zero_asset_leak": true,
+  "shared_train_val_images": 0,
+  "dpo_length_baseline": {
+    "train": {
+      "wins": 105,
+      "total": 208,
+      "accuracy": 0.5048
+    },
+    "val": {
+      "wins": 18,
+      "total": 38,
+      "accuracy": 0.4737
+    }
+  },
+  "referenced_image_count": 1047,
+  "files": {
+    "train_sft.jsonl": {
+      "sha256": "694f6ad3f85e9cd66d9e592bc593c9dabbcb56d11f13741fcc2ae471f2e8ddf6",
+      "bytes": 16161488,
+      "count": 962
+    },
+    "val_sft.jsonl": {
+      "sha256": "4403acff6932e0818269f26abe20f2627edadcc07fb4941d9272f9e01dc7ae31",
+      "bytes": 1357267,
+      "count": 112
+    },
+    "train_dpo.jsonl": {
+      "sha256": "2aa324e1332adeacb6503fb29d700ecad460aad1824c28783667a37b747743e1",
+      "bytes": 1032210,
+      "count": 208
+    },
+    "val_dpo.jsonl": {
+      "sha256": "33067b541736d1c4919b8d215987debe8396ddcec289f9a9529821ab4a7e6de0",
+      "bytes": 149088,
+      "count": 38
+    },
+    "rlvr_prompts_v4_4.jsonl": {
+      "sha256": "3d3eaa61c4f4400b0e9d4412728d805bdbdee75de3d28d37fb33fab4da38f7c4",
+      "bytes": 1594599,
+      "count": 499
+    },
+    "rsi_3tier_bench.jsonl": {
+      "sha256": "848d7ec63324f81753df6faacf83a7feb8405b8b82ae15bb6e22de2a8139011c",
+      "bytes": 31595,
+      "count": 18
+    },
+    "blind_exam_10.jsonl": {
+      "sha256": "d21e543ca66ba29220428f9ec4457366d5444e6cfb6a75fcd24e047f50a1567a",
+      "bytes": 3160,
+      "count": 10
+    },
+    "blind_spatial_exam.jsonl": {
+      "sha256": "4d82dca215db3815f74c189e8299b12de7fbde5aaf77bce14df825bcf49838df",
+      "bytes": 35518,
+      "count": 96
+    },
+    "blind_spatial_exam_key.jsonl": {
+      "sha256": "00ee73cae68b1aed168e77a0faefc54cad38fddf2532068318e54ac7293bc091",
+      "bytes": 6394,
+      "count": 96
+    },
+    "dataset_report_v4_4.json": {
+      "sha256": "93631a7a9597fdb08c622bc0aa1f5e0b6c38f6718daeb6ff21352abfe1d87d79",
+      "bytes": 8167
+    }
+  },
+  "sha256": {
+    "train_sft.jsonl": "694f6ad3f85e9cd66d9e592bc593c9dabbcb56d11f13741fcc2ae471f2e8ddf6",
+    "val_sft.jsonl": "4403acff6932e0818269f26abe20f2627edadcc07fb4941d9272f9e01dc7ae31",
+    "train_dpo.jsonl": "2aa324e1332adeacb6503fb29d700ecad460aad1824c28783667a37b747743e1",
+    "val_dpo.jsonl": "33067b541736d1c4919b8d215987debe8396ddcec289f9a9529821ab4a7e6de0",
+    "rlvr_prompts_v4_4.jsonl": "3d3eaa61c4f4400b0e9d4412728d805bdbdee75de3d28d37fb33fab4da38f7c4",
+    "rsi_3tier_bench.jsonl": "848d7ec63324f81753df6faacf83a7feb8405b8b82ae15bb6e22de2a8139011c",
+    "blind_exam_10.jsonl": "d21e543ca66ba29220428f9ec4457366d5444e6cfb6a75fcd24e047f50a1567a",
+    "blind_spatial_exam.jsonl": "4d82dca215db3815f74c189e8299b12de7fbde5aaf77bce14df825bcf49838df",
+    "blind_spatial_exam_key.jsonl": "00ee73cae68b1aed168e77a0faefc54cad38fddf2532068318e54ac7293bc091",
+    "dataset_report_v4_4.json": "93631a7a9597fdb08c622bc0aa1f5e0b6c38f6718daeb6ff21352abfe1d87d79"
+  },
+  "counts": {
+    "train_sft.jsonl": 962,
+    "val_sft.jsonl": 112,
+    "train_dpo.jsonl": 208,
+    "val_dpo.jsonl": 38,
+    "rlvr_prompts_v4_4.jsonl": 499,
+    "rsi_3tier_bench.jsonl": 18,
+    "blind_exam_10.jsonl": 10,
+    "blind_spatial_exam.jsonl": 96,
+    "blind_spatial_exam_key.jsonl": 96
+  }
+}

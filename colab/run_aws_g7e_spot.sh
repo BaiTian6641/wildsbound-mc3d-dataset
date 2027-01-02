@@ -5,8 +5,12 @@
 #   bash run_aws_g7e_spot.sh [v4_2|v4.2|v4_1|v4.1]
 set -euo pipefail
 
-RAW_VER="${1:-v4_3}"
+RAW_VER="${1:-v4_4}"
 case "$RAW_VER" in
+  v4_4|v4.4|4.4|4_4)
+    VERSION="v4_4"
+    REPO_VER="v4.4"
+    ;;
   v4_3|v4.3|4.3|4_3)
     VERSION="v4_3"
     REPO_VER="v4.3"
@@ -19,7 +23,7 @@ case "$RAW_VER" in
     VERSION="v4_1"
     REPO_VER="v4.1"
     ;;
-  *) echo "ERROR: Supported versions are v4.3 (default), v4.2, or v4.1." >&2; exit 1 ;;
+  *) echo "ERROR: Supported versions are v4.4 (default), v4.3, v4.2, or v4.1." >&2; exit 1 ;;
 esac
 DATASET_REPO="TassP0lar/wildsbound-mc3d-dataset-${REPO_VER}"
 TAR_NAME="wildsbound_mc3d_colab_pack_${VERSION}.tar.gz"
